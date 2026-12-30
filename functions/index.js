@@ -2,7 +2,7 @@ const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
 const {getFirestore}=require('firebase-admin/firestore');
 const {onCall,HttpsError}=require('firebase-functions/v2/https');
-const {activate,provision}=require('./accounts');
+const {activate,provision,renew}=require('./accounts');
 initializeApp();
 function endpoint(handler) {
   return onCall({region:'europe-southwest1',maxInstances:3},async request=>{
@@ -26,3 +26,4 @@ function endpoint(handler) {
 }
 exports.provision=endpoint(provision);
 exports.activate=endpoint(activate);
+exports.renew=endpoint(renew);

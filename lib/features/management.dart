@@ -48,8 +48,15 @@ class _Developer extends StatelessWidget {
 Widget _toggle(BuildContext context, _Doc d) => d.data()?['activation'] == true
     ? ListTile(
         title: Text(d['name']),
-        subtitle: Text(
-          context.tr('Activación pendiente', 'Activation pending'),
+        subtitle: _Action(
+          context.tr('Renovar invitación', 'Renew invitation'),
+          () => _form(context, {}, (_) async {
+            final result = await _call('renew', {
+              'company': d.reference.parent.parent!.id,
+              'uid': d.id,
+            });
+            return result['temporary'] as String;
+          }),
         ),
       )
     : SwitchListTile(
@@ -61,7 +68,7 @@ Widget _toggle(BuildContext context, _Doc d) => d.data()?['activation'] == true
                 try {
                   await d.reference.update({'active': v});
                 } catch (_) {
-                  if (context.mounted)
+                  if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
@@ -69,6 +76,7 @@ Widget _toggle(BuildContext context, _Doc d) => d.data()?['activation'] == true
                         ),
                       ),
                     );
+                  }
                 }
               },
       );
@@ -152,6 +160,13 @@ Future<void> _form(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (labels.isEmpty)
+              Text(
+                ctx.tr(
+                  '¿Invalidar la contraseña provisional anterior?',
+                  'Invalidate the previous temporary password?',
+                ),
+              ),
             for (final field in labels.entries)
               TextField(
                 decoration: InputDecoration(labelText: field.value),
@@ -166,8 +181,9 @@ Future<void> _form(
           child: Text(ctx.tr('Cancelar', 'Cancel')),
         ),
         _Action(ctx.tr('Guardar', 'Save'), () async {
-          if (labels.keys.any((k) => data[k] == null || data[k] == ''))
+          if (labels.keys.any((k) => data[k] == null || data[k] == '')) {
             throw const FormatException();
+          }
           final temporary = await save(data);
           if (!ctx.mounted) return;
           if (temporary != null) {

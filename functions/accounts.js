@@ -1,8 +1,14 @@
-const {randomBytes} = require('node:crypto');
+const {randomBytes,createHash} = require('node:crypto');
 const {getAuth} = require('firebase-admin/auth');
 const {getFirestore, FieldValue} = require('firebase-admin/firestore');
 const {HttpsError} = require('firebase-functions/v2/https');
 
+function temporaryPassword() {
+  return 'TS!'+randomBytes(18).toString('base64url');
+}
+function challenge(password) {
+  return {digest:createHash('sha256').update(password).digest('hex'),expires:Date.now()+86400000};
+}
 function check(condition, code='permission-denied') {
   if (!condition) throw new HttpsError(code, 'Request denied');
 }
@@ -35,10 +41,10 @@ async function provision(actor,data) {
   const profile={email,admin,name:text(data.name),site:text(data.site),
     category:text(data.category),number:text(data.number),role:'',active:false,allow:[],deny:[]};
   await db.runTransaction(tx=>authorize(tx,org,actor,admin));
-  const password='TS!'+randomBytes(18).toString('base64url');
+  const password=temporaryPassword();
   let user,created=false;
   try {
-    user=await auth.createUser({email,password});
+    user=await auth.createUser({email,password:randomBytes(36).toString("base64url")});
     created=true;
   } catch(e) {
     if(e.code!=='auth/email-already-exists') throw e;
@@ -54,7 +60,12 @@ async function provision(actor,data) {
       check(!(await tx.get(pending)).exists,'failed-precondition');
       const member=org.collection('members').doc(uid);
       check(!(await tx.get(member)).exists,'already-exists');
-      if(created) tx.create(pending,{company:org.id,email,expires:Date.now()+86400000});
+      if(created) {
+        tx.create(pending,{company:org.id,email});
+        tx.create(db.doc('challenges/'+uid),challenge(password));
+      } else {
+        tx.create(org.collection('directory').doc(uid),{name:profile.name});
+      }
       tx.create(member,{...profile,uid,activation:created,active:!created});
       tx.create(link,{name});
       audit(tx,org,actor,admin?'admin.create':'worker.create',uid);
@@ -66,33 +77,42 @@ async function provision(actor,data) {
   return {uid,temporary:created?password:null};
 }
 
-async function activate(actor,data) {
-  const db=getFirestore(),auth=getAuth(),pending=db.doc('pending/'+actor);
-  const password=data.password;
-  check(typeof password==='string' && password.length>=12 && password.length<=128 &&
-    !password.startsWith('TS!'),'invalid-argument');
-  const account=await auth.getUser(actor);
-  const state=(await pending.get()).data();
-  check(state && account.emailVerified && account.email===state.email && !account.disabled);
-  const org=company(state);
-  // Claim the attempt before changing Auth. A partial failure keeps all access closed.
+// The administrator only knows a one-use invitation. The actual Auth password
+// is established independently via the mailbox using Firebase password reset.
+async function renew(actor,data) {
+  const org=company(data),db=getFirestore(),uid=text(data.uid);
+  check(!uid.includes('/') && uid!==actor);
+  const temporary=temporaryPassword();
   await db.runTransaction(async tx=>{
-    const current=(await tx.get(pending)).data();
-    const m=await tx.get(org.collection('members').doc(actor));
-    check(current && !current.locked && current.expires>Date.now() && m.get('activation')===true &&
-      (await tx.get(org)).get('active')===true);
-    tx.update(pending,{locked:true});
+    const member=await tx.get(org.collection('members').doc(uid));
+    check(member.get('activation')===true);
+    await authorize(tx,org,actor,member.get('admin'));
+    check((await tx.get(db.doc('pending/'+uid))).get('company')===org.id);
+    tx.set(db.doc('challenges/'+uid),challenge(temporary));
+    audit(tx,org,actor,'invite.renew',uid);
   });
-  await auth.updateUser(actor,{password});
-  await auth.revokeRefreshTokens(actor);
+  return {temporary};
+}
+
+async function activate(actor,data) {
+  const db=getFirestore(),pending=db.doc('pending/'+actor),secret=db.doc('challenges/'+actor);
+  const digest=challenge(text(data.temporary)).digest;
+  const account=await getAuth().getUser(actor);
   await db.runTransaction(async tx=>{
-    const member=org.collection('members').doc(actor);
-    check((await tx.get(member)).get('activation')===true);
+    const state=(await tx.get(pending)).data();
+    const proof=(await tx.get(secret)).data();
+    check(state && account.emailVerified && account.email===state.email && !account.disabled);
+    check(proof && proof.expires>Date.now() && proof.digest===digest);
+    const org=company(state),member=org.collection('members').doc(actor);
+    const m=await tx.get(member);
+    check(m.get('activation')===true && (await tx.get(org)).get('active')===true);
     tx.update(member,{activation:false,active:true});
+    tx.create(org.collection('directory').doc(actor),{name:m.get('name')});
     tx.set(db.doc('sessions/'+actor),{after:Math.floor(Date.now()/1000)});
+    tx.delete(secret);
     tx.delete(pending);
     audit(tx,org,actor,'activated',actor);
   });
   return {ok:true};
 }
-module.exports={activate,provision};
+module.exports={activate,provision,renew};

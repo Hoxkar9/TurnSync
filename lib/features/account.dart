@@ -125,10 +125,11 @@ class _ActionState extends State<_Action> {
             try {
               await widget.run();
             } catch (_) {
-              if (context.mounted)
+              if (context.mounted) {
                 ScaffoldMessenger.of(
                   context,
                 ).showSnackBar(SnackBar(content: Text(message)));
+              }
             } finally {
               if (mounted) setState(() => busy = false);
             }
@@ -145,7 +146,7 @@ class _Credentials extends StatefulWidget {
 }
 
 class _CredentialsState extends State<_Credentials> {
-  String email = '', password = '', confirmation = '';
+  String email = '', password = '';
   @override
   Widget build(BuildContext context) {
     final activation = widget.activation;
@@ -155,8 +156,8 @@ class _CredentialsState extends State<_Credentials> {
         if (activation)
           Text(
             context.tr(
-              'Debes sustituir la contraseña provisional. Usa al menos 12 caracteres y vuelve a entrar.',
-              'Replace the temporary password with at least 12 characters and sign in again.',
+              'Introduce la contraseña provisional de tu administrador para activar la cuenta. Después vuelve a entrar con tu contraseña personal.',
+              'Enter the temporary password from your administrator to activate your account. Then sign in with your personal password.',
             ),
           )
         else
@@ -172,31 +173,19 @@ class _CredentialsState extends State<_Credentials> {
           obscureText: true,
           decoration: InputDecoration(
             labelText: activation
-                ? context.tr('Nueva contraseña', 'New password')
+                ? context.tr('Contraseña provisional', 'Temporary password')
                 : context.tr('Contraseña', 'Password'),
           ),
           onChanged: (v) => password = v,
         ),
-        if (activation)
-          TextField(
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: context.tr('Repetir contraseña', 'Repeat password'),
-            ),
-            onChanged: (v) => confirmation = v,
-          ),
         const SizedBox(height: 16),
         _Action(
           activation
-              ? context.tr('Cambiar y salir', 'Change and sign out')
+              ? context.tr('Activar y salir', 'Activate and sign out')
               : context.login,
           () async {
             if (activation) {
-              if (password != confirmation ||
-                  password.length < 12 ||
-                  password.startsWith('TS!'))
-                throw const FormatException();
-              await _call('activate', {'password': password});
+              await _call('activate', {'temporary': password.trim()});
               await _auth.signOut();
             } else {
               await _auth.signInWithEmailAndPassword(
@@ -207,8 +196,18 @@ class _CredentialsState extends State<_Credentials> {
           },
         ),
         if (!activation)
+          Text(
+            context.tr(
+              'Primera vez con invitación personalizada de 24 h: indica el correo y pulsa el botón inferior. Crea tu contraseña desde el enlace e inicia sesión. Después se pedirá la provisional.',
+              'First time with a 24 h invitation: enter your email and press the button below. Set a password from the email link and sign in. The temporary password is requested afterwards.',
+            ),
+          ),
+        if (!activation)
           _Action(
-            context.tr('Recuperar contraseña', 'Reset password'),
+            context.tr(
+              'Primer acceso o recuperar contraseña',
+              'First login or reset password',
+            ),
             () async {
               final message = context.tr(
                 'Si existe la cuenta, revisa tu correo.',
@@ -219,10 +218,11 @@ class _CredentialsState extends State<_Credentials> {
               } on FirebaseAuthException catch (e) {
                 if (e.code != 'user-not-found') rethrow;
               }
-              if (context.mounted)
+              if (context.mounted) {
                 ScaffoldMessenger.of(
                   context,
                 ).showSnackBar(SnackBar(content: Text(message)));
+              }
             },
           ),
       ],
@@ -234,15 +234,17 @@ Widget _live<T>(Stream<T> stream, Widget Function(T) render) =>
     StreamBuilder<T>(
       stream: stream,
       builder: (context, state) {
-        if (state.hasError)
+        if (state.hasError) {
           return Text(
             context.tr(
               'Acceso bloqueado o servicio sin configurar.',
               'Access blocked or service not configured.',
             ),
           );
-        if (state.connectionState != ConnectionState.active || !state.hasData)
+        }
+        if (state.connectionState != ConnectionState.active || !state.hasData) {
           return const LinearProgressIndicator();
+        }
         return render(state.data as T);
       },
     );
