@@ -26,6 +26,8 @@ tr -d '\r\n' < password.txt | gh secret set TURNSYNC_TEST_PASSWORD -R Hoxkar9/Tu
 base64 < test.p12 | tr -d '\r\n' | gh secret set TURNSYNC_TEST_KEYSTORE -R Hoxkar9/TurnSync
 ```
 
+El flujo comprueba la huella SHA-256 pública del certificado de prueba antes de publicar. Si falla, revisa los secretos y recupera la clave original. No cambies la huella para aceptar una clave nueva.
+
 Limita los permisos de escritura al repositorio y revisa cambios de workflows y scripts antes de integrarlos. La pérdida de la clave impide actualizar las instalaciones existentes por esta vía.
 
 ### Cada nueva versión
