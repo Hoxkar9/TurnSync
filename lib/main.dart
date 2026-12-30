@@ -1,3 +1,4 @@
+import 'core/roster.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -6,7 +7,11 @@ import 'core/theme.dart';
 import 'data/demo.dart';
 import 'features/access.dart';
 
-void main() => runApp(const TurnSync());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Roster.instance.load();
+  runApp(const TurnSync());
+}
 
 class TurnSync extends StatefulWidget {
   const TurnSync({super.key, this.directory = const DemoDirectory()});

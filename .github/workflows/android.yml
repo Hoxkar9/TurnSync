@@ -30,7 +30,9 @@ jobs:
       - run: |
           set -o pipefail
           flutter analyze 2>&1 | tee analysis.log || { head -30 analysis.log | while read -r line; do echo "::error::$line"; done; exit 1; }
-      - run: flutter test --reporter expanded
+      - run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee tests.log || { head -55 tests.log | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
         run: |
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"

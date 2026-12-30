@@ -20,13 +20,17 @@ extension Strings on BuildContext {
   String label(Section section) => tr(section.es, section.en);
   String get login => tr('Iniciar sesión', 'Sign in');
   String get enter => tr('Entrar en la demo', 'Enter demo');
-  String get welcome => tr('Tus turnos, en un solo lugar.',
-      'Your shifts, all in one place.');
+  String get welcome =>
+      tr('Tus turnos, en un solo lugar.', 'Your shifts, all in one place.');
   String get account => tr('Cuenta de demostración', 'Demo account');
-  String get notice => tr('Acceso local con datos ficticios.',
-      'Local access with fictional data.');
+  String get notice => tr(
+    'Acceso local con datos ficticios.',
+    'Local access with fictional data.',
+  );
   String get menu => tr('Menú principal', 'Main menu');
   String get logout => tr('Cerrar sesión', 'Sign out');
-  String get placeholder => tr('Sección de demostración. Sin datos disponibles.',
-      'Demo section. No data available.');
+  String get placeholder => tr(
+    'Sección de demostración. Sin datos disponibles.',
+    'Demo section. No data available.',
+  );
 }

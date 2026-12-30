@@ -1,3 +1,4 @@
+import 'package:turnsync/features/calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:turnsync/core/organization.dart';
@@ -14,8 +15,15 @@ void main() {
     expect(list.first.allows(list.last.site, Permission.requestSwap), isFalse);
     expect(list.last.allows(list.last.site, Permission.requestSwap), isFalse);
     expect(await directory.memberships('unknown'), isEmpty);
-    expect(() => Membership(list.first.company, list.last.site,
-        list.first.category, {}), throwsArgumentError);
+    expect(
+      () => Membership(
+        list.first.company,
+        list.last.site,
+        list.first.category,
+        {},
+      ),
+      throwsArgumentError,
+    );
   });
 
   for (final size in [const Size(320, 568), const Size(1280, 800)]) {
@@ -39,7 +47,10 @@ void main() {
       expect(find.byType(ListTile), findsNWidgets(7));
       for (final section in Section.values) {
         await tap(section.es);
-        expect(find.byType(SectionPage), findsOneWidget);
+        expect(
+          find.byType(section == Section.roster ? CalendarPage : SectionPage),
+          findsOneWidget,
+        );
         expect(find.text(section.es), findsOneWidget);
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
