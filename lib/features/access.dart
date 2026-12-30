@@ -1,3 +1,5 @@
+import 'account.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../core/organization.dart';
@@ -82,6 +84,19 @@ class Access extends StatelessWidget {
                             style: theme.textTheme.headlineSmall,
                           ),
                           const SizedBox(height: 24),
+                          if (Firebase.apps.isNotEmpty) ...[
+                            FilledButton.icon(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AccountPage(),
+                                ),
+                              ),
+                              icon: const Icon(Icons.lock_outline),
+                              label: Text(context.login),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           FilledButton.icon(
                             onPressed: () => Navigator.push(
                               context,
@@ -90,7 +105,14 @@ class Access extends StatelessWidget {
                               ),
                             ),
                             icon: const Icon(Icons.arrow_forward),
-                            label: Text(context.login),
+                            label: Text(
+                              Firebase.apps.isEmpty
+                                  ? context.login
+                                  : context.tr(
+                                      'Abrir demo local',
+                                      'Open local demo',
+                                    ),
+                            ),
                           ),
                         ],
                       ),
