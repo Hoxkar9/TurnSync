@@ -1,8 +1,8 @@
 # TurnSync
 
-Bloque 1 · Aplicación Flutter de cuadrantes multiempresa. Android es la plataforma inicial. Se incluyen proyectos para iOS, Windows, macOS y web.
+[Bloque 2 · Mi cuadrante e importación](docs/bloque-2.md)
 
-En la bienvenida puedes cambiar de español a inglés. Pulsa **Iniciar sesión**, selecciona una empresa ficticia y pulsa **Entrar en la demo**. Las siete secciones muestran pantallas provisionales. La flecha vuelve a la pantalla anterior y cerrar sesión vuelve a la bienvenida. No hay contraseñas, persistencia, Firebase ni datos personales.
+Aplicación Flutter multiempresa. Android es la plataforma inicial. Selecciona un perfil ficticio de trabajador o gestión en el acceso. El calendario es de consulta y la importación requiere gestión. Las demás secciones siguen siendo provisionales. La demo usa almacenamiento local, sin Firebase ni datos personales.
 
 ## Descargar e instalar desde Android
 

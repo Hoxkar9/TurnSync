@@ -42,7 +42,13 @@ object Documents {
                 opts.inJustDecodeBounds = false
                 while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 3200)
                     opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
-                recognize(requireNotNull(BitmapFactory.decodeFile(file.path, opts)))
+                val image = requireNotNull(BitmapFactory.decodeFile(file.path, opts))
+                // Match the resolution used for PDF pages, including small screenshots.
+                val scale = minOf(2.0, 2400.0 / maxOf(image.width, image.height))
+                val scaled = Bitmap.createScaledBitmap(image, (image.width*scale).toInt(),
+                    (image.height*scale).toInt(), true)
+                if (scaled !== image) image.recycle()
+                recognize(scaled)
             }
             "pdf" -> PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
                 require(pdf.pageCount in 1..36)

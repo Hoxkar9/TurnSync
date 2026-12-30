@@ -27,10 +27,12 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: |
+      - name: Flutter analyze
+        run: |
           set -o pipefail
           flutter analyze 2>&1 | tee analysis.log || { head -30 analysis.log | while read -r line; do echo "::error::$line"; done; exit 1; }
-      - run: |
+      - name: Flutter test
+        run: |
           set -o pipefail
           flutter test --reporter expanded 2>&1 | tee tests.log || { head -55 tests.log | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
@@ -116,7 +118,7 @@ jobs:
               for case in ET.parse(f).iter('testcase'):
                   name = case.get('name')
                   if len(case):
-                      print('::error::', name, case[0].get('message','')[:500])
+                      print('::error::', name, (case[0].get('message') or case[0].text or 'Unknown').strip().splitlines()[0][:500])
                   else:
                       passed.add(name)
           print('::notice::',sorted(passed))
