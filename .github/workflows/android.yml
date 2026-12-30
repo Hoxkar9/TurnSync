@@ -2,7 +2,7 @@ name: TurnSync Android
 on:
   workflow_dispatch:
   push:
-    branches: [build/annual-d24d26c]
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
@@ -47,7 +47,7 @@ jobs:
           set -o pipefail
           flutter build apk --debug --build-number="$CODE" --build-name="$VERSION" 2>&1 | tee build.log || { grep -E "e: |error:|^> |failed" build.log | head -15 | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Check two consecutive versions with an ephemeral key
-        if: github.ref != 'refs/heads/build/annual-d24d26c' || github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           temp=$(mktemp -d)
@@ -66,20 +66,20 @@ jobs:
           done
           cmp "$temp/first.sha" "$temp/second.sha"
       - name: Sign and verify persistent test APK
-        if: github.ref == 'refs/heads/build/annual-d24d26c' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           TURNSYNC_TEST_KEYSTORE: ${{ secrets.TURNSYNC_TEST_KEYSTORE }}
           TURNSYNC_TEST_PASSWORD: ${{ secrets.TURNSYNC_TEST_PASSWORD }}
         run: bash scripts/sign-test-apk.sh "$CODE" "$VERSION" app-debug.apk
       - name: Check public signing identity
-        if: github.ref == 'refs/heads/build/annual-d24d26c' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           cert=$(apksigner verify --print-certs app-debug.apk | awk '/certificate SHA-256 digest:/ {print $NF}')
           [[ "$cert" =~ ^[0-9a-f]{64}$ ]]
           [[ "$cert" == "6209dbd2523d179b5b553e2ae81830b3d1b94c3e718383ee859b4c4512a1e017" ]] || { echo "::error::Unexpected signing certificate"; exit 1; }
           echo "TurnSync $VERSION certificate SHA-256 $cert"
       - uses: actions/upload-artifact@v6
-        if: github.ref == 'refs/heads/build/annual-d24d26c' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: TurnSync-debug-${{ env.VERSION }}
           path: app-debug.apk
