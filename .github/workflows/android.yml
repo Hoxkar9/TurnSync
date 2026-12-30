@@ -67,27 +67,3 @@ jobs:
           name: TurnSync-debug-${{ env.VERSION }}
           path: app-debug.apk
           if-no-files-found: error
-  compare-old:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52757760357
-          name: TurnSync-debug
-          path: first
-      - uses: actions/download-artifact@v5
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52759849350
-          name: TurnSync-debug
-          path: second
-      - run: |
-          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          for file in first second; do
-            cert=$(apksigner verify --print-certs "$file/app-debug.apk" | grep 'certificate SHA-256 digest:')
-            info=$(aapt dump badging "$file/app-debug.apk" | sed -n '1p')
-            echo "::warning::$file $cert $info"
-          done

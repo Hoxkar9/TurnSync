@@ -3,9 +3,10 @@ set -euo pipefail
 umask 077
 : "${TURNSYNC_TEST_PASSWORD:?Missing TURNSYNC_TEST_PASSWORD}"
 : "${TURNSYNC_TEST_KEYSTORE:?Missing TURNSYNC_TEST_KEYSTORE}"
+TURNSYNC_TEST_PASSWORD=${TURNSYNC_TEST_PASSWORD%$'\n'}
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-printf '%s' "$TURNSYNC_TEST_KEYSTORE" | base64 --decode > "$temp/test.p12"
+printf '%s' "$TURNSYNC_TEST_KEYSTORE" | tr -d '\r\n' | base64 --decode > "$temp/test.p12"
 unset TURNSYNC_TEST_KEYSTORE
 input=build/app/outputs/flutter-apk/app-debug.apk
 apksigner sign --ks "$temp/test.p12" --ks-type PKCS12 --ks-key-alias turnsync \
