@@ -1,0 +1,86 @@
+import test,{after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
+import {doc,getDoc,setDoc,updateDoc,getDocs,collection,query,where} from 'firebase/firestore';
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+const require=createRequire(new URL('../functions/index.js',import.meta.url));
+const projectId='demo-turnsync';
+const app=require('firebase-admin/app').initializeApp({projectId});
+const db=require('firebase-admin/firestore').getFirestore();
+const auth=require('firebase-admin/auth').getAuth();
+const {provision,activate}=require('./accounts');
+const env=await initializeTestEnvironment({projectId});
+after(async()=>{await env.cleanup();await app.delete()});
+const user=(uid,verified=true,time=100)=>env.authenticatedContext(uid,{email_verified:verified,auth_time:time,firebase:{sign_in_provider:'password'}}).firestore();
+const company='a'.repeat(20),other='b'.repeat(20),c='companies/'+company,b='companies/'+other;
+const role='r'.repeat(20);
+const profile={name:'Demo',site:'Central',category:'A',number:'1',email:'demo@example.org'};
+await db.doc('owners/dev').set({active:true});
+for(const org of [c,b]){
+ await db.doc(org).set({active:true,name:org});
+ const uid=org===c?'admin':'foreign';
+ await db.doc(org+'/members/'+uid).set({uid,admin:true,active:true,activation:false});
+}
+await db.doc(c+'/members/worker').set({...profile,uid:'worker',active:true,admin:false,activation:false,role:'',allow:[],deny:[]});
+await db.doc(c+'/audit/one').set({action:'test'});
+test('anonymous, unverified, unassigned and foreign administrators',async()=>{
+ for(const client of [env.unauthenticatedContext().firestore(),user('admin',false),user('unknown'),user('foreign')]){
+  await assertFails(getDoc(doc(client,c)));
+  await assertFails(getDocs(collection(client,c+'/members')));
+  await assertFails(updateDoc(doc(client,c+'/members/worker'),{active:false}));
+ }
+});
+test('owner manages companies and only sees administrators',async()=>{
+ const client=user('dev');
+ await assertSucceeds(getDocs(query(collection(client,c+'/members'),where('admin','==',true))));
+ await assertFails(getDoc(doc(client,c+'/members/worker')));
+ await assertSucceeds(updateDoc(doc(client,b),{active:false}));
+ await assertFails(getDoc(doc(user('foreign'),b)));
+});
+test('no client can promote itself or forge membership',async()=>{
+ for(const uid of ['worker','admin','unknown']){
+ const client=user(uid);
+ await assertFails(setDoc(doc(client,'owners/'+uid),{active:true}));
+ await assertFails(setDoc(doc(client,b+'/members/'+uid),{admin:true}));
+ await assertFails(updateDoc(doc(client,c+'/members/worker'),{admin:true}));
+ await assertFails(updateDoc(doc(client,c+'/members/'+uid),{allow:['audit']}));
+ }
+});
+test('role limited to company, individual denial takes priority and suspension cuts access',async()=>{
+ const client=user('admin'),worker=user('worker'),ref=doc(client,c+'/members/worker');
+ const read=()=>getDoc(doc(worker,c+'/audit/one'));
+ await assertFails(read());
+ await assertFails(setDoc(doc(worker,c+'/roles/'+role),{name:'R',permissions:['audit']}));
+ await assertFails(setDoc(doc(client,c+'/roles/'+role),{name:'R',permissions:['admin']}));
+ await assertSucceeds(setDoc(doc(client,c+'/roles/'+role),{name:'R',permissions:['audit']}));
+ await assertSucceeds(updateDoc(ref,{role}));
+ await assertSucceeds(read());
+ await assertSucceeds(updateDoc(ref,{deny:['audit']}));
+ await assertFails(read());
+ await assertSucceeds(updateDoc(ref,{role:'',deny:[],allow:['audit']}));
+ await assertSucceeds(read());
+ await assertSucceeds(updateDoc(ref,{active:false}));
+ await assertFails(read());
+});
+test('provisional access, mandatory rotation and stale tokens',async()=>{
+ const data={...profile,company};
+ for(const actor of ['foreign','worker','dev']) await assert.rejects(provision(actor,data));
+ await assert.rejects(provision('admin',{...data,admin:true}));
+ const {uid,temporary}=await provision('admin',data);
+ const login=async password=>(await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:data.email,password,returnSecureToken:true})})).ok;
+ assert.ok(await login(temporary));
+ const password='Demo-only-new-123';
+ await assert.rejects(activate(uid,{password}));
+ await auth.updateUser(uid,{emailVerified:true});
+ await assertFails(getDoc(doc(user(uid),c)));
+ await assertFails(updateDoc(doc(user('admin'),c+'/members/'+uid),{active:true}));
+ await assert.rejects(activate(uid,{password:temporary}));
+ await activate(uid,{password});
+ await assert.rejects(activate(uid,{password}));
+ assert.equal(await login(temporary),false);
+ assert.ok(await login(password));
+ await assertFails(getDoc(doc(user(uid),c)));
+ await assertSucceeds(getDoc(doc(user(uid,true,Math.ceil(Date.now()/1000)+2),c)));
+});

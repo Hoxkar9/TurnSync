@@ -51,3 +51,9 @@ app.*.map.json
 *.pfx
 key.properties
 password.txt
+
+node_modules/
+.firebase/
+*-debug.log
+**/*firebase-adminsdk*.json
+**/service-account*.json

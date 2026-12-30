@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && (!exists(/databases/$(database)/documents/sessions/$(request.auth.uid)) ||
+          request.auth.token.auth_time > get(/databases/$(database)/documents/sessions/$(request.auth.uid)).data.after);
+    }
+    function owner() {
+      return verified() && exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+        && get(/databases/$(database)/documents/owners/$(request.auth.uid)).data.active == true;
+    }
+    function enabled(c) {
+      return get(/databases/$(database)/documents/companies/$(c)).data.active == true;
+    }
+    function memberPath(c, uid) {
+      return /databases/$(database)/documents/companies/$(c)/members/$(uid);
+    }
+    function active(c) {
+      return verified() && enabled(c) && exists(memberPath(c,request.auth.uid))
+        && get(memberPath(c,request.auth.uid)).data.active == true;
+    }
+    function admin(c) {
+      return active(c) && get(memberPath(c,request.auth.uid)).data.admin == true;
+    }
+    function grants(v) {
+      return v is list && v.size() <= 4 && v.hasOnly(['team','roster','import','audit']);
+    }
+    function rolePath(c, id) {
+      return /databases/$(database)/documents/companies/$(c)/roles/$(id);
+    }
+    function allowed(c, permission) {
+      let m = get(memberPath(c,request.auth.uid)).data;
+      return active(c) && (m.admin || (!(permission in m.deny) &&
+        (permission in m.allow || (m.role != '' && permission in get(rolePath(c,m.role)).data.permissions))));
+    }
+    function label(s) { return s is string && s.size()>0 && s.size()<=100; }
+    function profile(c,m) {
+      return m.keys().hasOnly(['uid','email','name','number','site','category','role','admin','active','allow','deny','activation'])
+        && m.admin is bool && m.active is bool && label(m.name) && label(m.number)
+        && label(m.site) && label(m.category) && grants(m.allow) && grants(m.deny)
+        && (m.role=='' || (m.role.matches('[a-zA-Z0-9]{20}') && exists(rolePath(c,m.role))));
+    }
+    match /pending/{uid} {
+      allow get: if verified() && uid==request.auth.uid;
+    }
+    match /owners/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+    }
+    match /companies/{c} {
+      allow list: if owner();
+      allow get: if owner() || active(c);
+      allow create,update: if owner() && request.resource.data.keys().hasOnly(['name','active'])
+        && label(request.resource.data.name) && request.resource.data.active is bool;
+      match /roles/{id} {
+        allow get: if active(c);
+        allow list: if admin(c);
+        allow create,update: if admin(c) && request.resource.data.keys().hasOnly(['name','permissions'])
+          && label(request.resource.data.name) && grants(request.resource.data.permissions);
+      }
+      match /members/{uid} {
+        allow get: if verified() && (request.auth.uid==uid || admin(c) || (owner() && resource.data.admin));
+        allow list: if admin(c) || (owner() && resource.data.admin);
+        allow update: if verified() && uid != request.auth.uid && resource.data.activation == false && profile(c,request.resource.data)
+          && ((admin(c) && !resource.data.admin && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['active','role','allow','deny','site','category','name','number']))
+          || (owner() && resource.data.admin && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])));
+      }
+      match /directory/{uid} {
+        allow read: if verified() && allowed(c,'team');
+      }
+      match /audit/{event} {
+        allow read: if verified() && allowed(c,'audit');
+      }
+      match /rosters/{uid} {
+        allow get: if verified() && uid==request.auth.uid && allowed(c,'roster');
+      }
+    }
+    match /users/{uid}/access/{c} {
+      allow read: if verified() && request.auth.uid==uid;
+    }
+  }
+}

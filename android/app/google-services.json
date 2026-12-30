@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "783711317703",
+    "project_id": "turnsync-1b16e",
+    "storage_bucket": "turnsync-1b16e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:783711317703:android:679c4541dbf655303498e2",
+        "android_client_info": {
+          "package_name": "app.turnsync.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAUWlj2Mfr59SuiuuYFRHXcD1EzKv-7zrc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
