@@ -107,7 +107,7 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          script: cd android && ./gradlew connectedDebugAndroidTest --max-workers=2
+          script: bash scripts/test-android-app.sh
       - name: Verify individual test results
         if: always()
         run: |
