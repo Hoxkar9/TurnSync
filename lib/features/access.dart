@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+
+import '../core/organization.dart';
+import '../core/strings.dart';
+import 'menu.dart';
+
+class Access extends StatelessWidget {
+  const Access({super.key, required this.directory, required this.changeLanguage});
+  final Directory directory;
+  final ValueChanged<Locale> changeLanguage;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(actions: [
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.surface),
+          onPressed: () => changeLanguage(Locale(context.spanish ? 'en' : 'es')),
+          icon: const Icon(Icons.language),
+          label: Text(context.spanish ? 'English' : 'Español'),
+        ),
+      ]),
+      body: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                borderRadius: BorderRadius.circular(32),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Icon(Icons.event_available_rounded,
+                    size: 72, color: theme.colorScheme.surface),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text('TurnSync', style: theme.textTheme.displayMedium!.copyWith(
+              fontWeight: FontWeight.w800, letterSpacing: -2,
+              color: theme.colorScheme.surface,
+            )),
+            const SizedBox(height: 40),
+            Card(child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Align(alignment: Alignment.centerLeft, child: Container(
+                  width: 40, height: 5, color: theme.colorScheme.secondary,
+                )),
+                const SizedBox(height: 16),
+                Text(context.welcome, style: theme.textTheme.headlineSmall),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => Login(directory: directory),
+                  )),
+                  icon: const Icon(Icons.arrow_forward),
+                  label: Text(context.login),
+                ),
+              ]),
+            )),
+          ]),
+        ),
+      ))),
+    );
+  }
+}
+
+class Login extends StatefulWidget {
+  const Login({super.key, required this.directory});
+  final Directory directory;
+
+  @override
+  State<Login> createState() => _LoginState();
+}
+
+class _LoginState extends State<Login> {
+  late final memberships = widget.directory.memberships('demo');
+  int selected = 0;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(context.login)),
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Card(child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: FutureBuilder(
+            future: memberships,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final items = snapshot.data;
+              if (items == null || items.isEmpty) return Text(context.placeholder);
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(context.account, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(context.notice),
+                const SizedBox(height: 20),
+                for (final (index, item) in items.indexed)
+                  RadioListTile<int>(
+                    contentPadding: EdgeInsets.zero,
+                    value: index,
+                    groupValue: selected,
+                    onChanged: (value) => setState(() => selected = value!),
+                    title: Text(item.company.name),
+                    subtitle: Text('${item.site.name} · ${item.category.code}'),
+                  ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => MainMenu(member: items[selected]),
+                  )),
+                  child: Text(context.enter),
+                ),
+              ]);
+            },
+          ),
+        )),
+      ),
+    ))),
+  );
+}
