@@ -45,6 +45,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("net.sourceforge.jexcelapi:jxl:2.6.12") {
         exclude(group = "log4j")

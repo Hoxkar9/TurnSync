@@ -67,4 +67,33 @@ void main() {
     final m = (await const DemoDirectory().memberships('demo')).first;
     expect(Roster.instance.mine(m, day).kind, Kind.vacation);
   });
+
+  testWidgets(
+    'La consulta privada no permite publicar ni conserva la vista al salir',
+    (tester) async {
+      final member = (await const DemoDirectory().memberships('manager')).first;
+      const channel = MethodChannel('turnsync/documents');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'monthly');
+        return {
+          'monthly': [
+            ['1', '1', '12', '2026', 'm T4', 'LC'],
+          ],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(MaterialApp(home: ImportPage(member, [member])));
+      await tester.ensureVisible(find.text('Private monthly PDF'));
+      await tester.tap(find.text('Private monthly PDF'));
+      await tester.pumpAndSettle();
+      expect(find.text('T4'), findsOneWidget);
+      expect(find.text('LC'), findsOneWidget);
+      expect(find.text('Publish'), findsNothing);
+      await tester.tap(find.text('Discard preview'));
+      await tester.pumpAndSettle();
+      expect(find.text('LC'), findsNothing);
+      expect(find.byType(PrivateMonthly), findsNothing);
+    },
+  );
 }
