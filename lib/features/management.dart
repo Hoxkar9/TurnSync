@@ -92,6 +92,7 @@ class _Administration extends StatelessWidget {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       _newAccount(context, org, false),
+      _privatePreview(context),
       TextButton.icon(
         icon: const Icon(Icons.add),
         label: Text(context.tr('Crear rango', 'Create role')),

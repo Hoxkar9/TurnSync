@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/strings.dart';
+import 'private_calendar.dart';
 part 'management.dart';
 
 typedef _Data = Map<String, dynamic>;
@@ -342,13 +343,33 @@ class _Worker extends StatelessWidget {
                       title: Text(key == 'team' ? d['name'] : d['action']),
                     ),
                   )
+                else if (key == 'import')
+                  _privatePreview(context)
                 else
-                  Text(
-                    context.tr(
-                      'Permiso concedido. Los cuadrantes de prueba están en la demo local.',
-                      'Permission granted. Test schedules are in the local demo.',
-                    ),
-                  ),
+                  _document(org.collection('rosters').doc(member.id), (
+                    schedule,
+                  ) {
+                    final days = schedule.data()?['days'];
+                    if (days is! Map || days.isEmpty) {
+                      return Text(
+                        context.tr(
+                          'Sin jornadas publicadas',
+                          'No shifts published',
+                        ),
+                      );
+                    }
+                    final dates = days.keys.whereType<String>().toList()
+                      ..sort();
+                    return Column(
+                      children: [
+                        for (final day in dates)
+                          ListTile(
+                            title: Text(day),
+                            subtitle: Text(days[day].toString()),
+                          ),
+                      ],
+                    );
+                  }),
               ],
             ),
       ],
@@ -373,3 +394,14 @@ bool effectiveRight(
     !member['deny'].contains(key) &&
     (member['allow'].contains(key) ||
         role?['permissions']?.contains(key) == true);
+
+Widget _privatePreview(BuildContext context) => TextButton.icon(
+  onPressed: () => openPrivate(context),
+  icon: const Icon(Icons.picture_as_pdf_outlined),
+  label: Text(
+    context.tr(
+      'Vista privada de PDF · sin publicar',
+      'Private PDF preview · no publishing',
+    ),
+  ),
+);

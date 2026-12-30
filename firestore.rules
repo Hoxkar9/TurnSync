@@ -54,13 +54,13 @@ service cloud.firestore {
       allow create,update: if owner() && request.resource.data.keys().hasOnly(['name','active'])
         && label(request.resource.data.name) && request.resource.data.active is bool;
       match /roles/{id} {
-        allow get: if active(c);
+        allow get: if admin(c) || (active(c) && get(memberPath(c,request.auth.uid)).data.role == id);
         allow list: if admin(c);
         allow create,update: if admin(c) && request.resource.data.keys().hasOnly(['name','permissions'])
           && label(request.resource.data.name) && grants(request.resource.data.permissions);
       }
       match /members/{uid} {
-        allow get: if verified() && (request.auth.uid==uid || admin(c) || (owner() && resource.data.admin));
+        allow get: if verified() && ((request.auth.uid==uid && active(c)) || admin(c) || (owner() && resource.data.admin));
         allow list: if admin(c) || (owner() && resource.data.admin);
         allow update: if verified() && uid != request.auth.uid && resource.data.activation == false && profile(c,request.resource.data)
           && ((admin(c) && !resource.data.admin && request.resource.data.diff(resource.data).affectedKeys()

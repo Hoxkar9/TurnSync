@@ -1,0 +1,40 @@
+# Bloque 3 · Cuentas y empresas en Android
+
+## Qué puedes probar en Spark
+
+Instala el APK firmado encima del anterior. «Abrir demo local» conserva los perfiles, el calendario y el importador del bloque 2. Usa datos ficticios. La demo y sus permisos ilustrativos están separados de las cuentas remotas. La aplicación recuerda la sesión de Firebase hasta que pulses el icono de salida en «Mi cuenta». Cierra sesión antes de compartir el dispositivo.
+
+«Iniciar sesión» usa Firebase Authentication con el proyecto Android registrado. Puedes crear una cuenta de prueba desde Authentication → Usuarios en la consola, verificar el correo y probar la recuperación. Con las reglas de producción originales verás «Acceso bloqueado o servicio sin configurar». Es el resultado esperado. No se asigna ninguna empresa al iniciar sesión.
+
+## Preparación manual para una prueba posterior
+
+1. Mantén Spark y las reglas de denegación total mientras revisas esta PR. La aplicación incluye solo la configuración pública de cliente de Firebase. Restringe la clave de cliente a las API de Firebase necesarias y comprueba la política de contraseñas y las cuotas de correo en la consola. Nunca incluyas una cuenta de servicio en la aplicación.
+2. Para probar los paneles después de aprobar las reglas, en Authentication crea tu usuario con contraseña única. Verifica el correo desde la app. Copia el UID de la consola. En Firestore (default), desde la consola administrativa crea la colección `owners`, documento con ese UID exacto y campo **booleano** `active` en true. No uses el correo como ID. Nadie puede crear propietarios desde el móvil mediante la app.
+3. Tras la revisión, sustituye las reglas completas de Firestore en la consola por [firestore.rules](firestore.rules) y publica. No uses el modo de prueba. Vuelve a entrar. Comprueba con otra identidad sin asignación que no ve empresas. Para revocar el panel establece active en false. Las reglas no se despliegan con el APK ni desde GitHub Actions.
+4. **Antes de habilitar altas** hay que autorizar el servidor. El código de functions usa Cloud Functions de segunda generación en europe-southwest1. Su despliegue requiere Blaze. En Spark se prueba con emuladores. Usar un servidor propio requeriría adaptar las llamadas y validar allí los tokens. No actives facturación ni subas claves al repositorio para probar el APK.
+5. Con el servidor habilitado, crea una empresa en el panel y añade un administrador. Este añade trabajadores, crea rangos y ajusta cada permiso mediante Heredar, Permitir o Denegar. La denegación individual prevalece. Suspender una empresa bloquea el acceso a sus datos de trabajo. Suspender una pertenencia afecta solo a esa empresa. Los nombres de las empresas asignadas siguen visibles en el selector personal.
+
+## Primer acceso
+
+El administrador entrega en privado la contraseña provisional de activación que se muestra una sola vez. Caduca en 24 horas. Renovarla invalida la anterior. Firebase Auth se inicializa con una contraseña aleatoria desconocida incluso para el administrador. El trabajador indica su correo en «Primer acceso o recuperar contraseña», abre el enlace de Firebase y establece una contraseña personal. Inicia sesión con ella, verifica el correo si se solicita y confirma la provisional. Se consume su resumen SHA-256 en una transacción y se exige volver a iniciar sesión. La provisional por sí sola nunca abre una sesión. Si ya hay una identidad verificada y activada, se conserva su contraseña y se crea otra pertenencia independiente. Una identidad preexistente sin verificar debe recuperar y verificar el correo antes de volver a intentar el alta.
+
+## Límites y datos
+
+- El propietario ve empresas y sus administradores. Los administradores no pueden nombrar otros administradores, cambiar sus propios permisos ni editar otra empresa. Las altas y renovaciones dejan registro de UID y hora. No se almacenan contraseñas en Firestore.
+- Los permisos de directorio e historial abren consultas limitadas a 50 registros. El cuadrante personal admite lectura en companies/{empresa}/rosters/{uid} con mapa days de fechas ISO a códigos. La importación remota permite la vista privada de PDF local. No hay publicación a Firebase ni migración de la demo. Los cambios de turno siguen pendientes.
+- El acceso remoto está habilitado solo en Android. Firestore no conserva una caché persistente y la interfaz espera respuestas del servidor. Los demás destinos mantienen la demo.
+
+## Pruebas aisladas
+
+Con Node 22, Java 21 y Flutter 3.32.8 desde la raíz:
+
+```sh
+npm ci --prefix functions
+npm ci --prefix security
+npx --yes firebase-tools@14.22.0 emulators:exec --project demo-turnsync --only firestore,auth "npm --prefix security test"
+flutter pub get
+flutter analyze
+flutter test
+```
+
+Las pruebas usan Auth y Firestore locales, ejecutan los manejadores de funciones en Node y comprueban las reglas con identidades simuladas. No prueban el envío real de correo, el transporte HTTPS de producción ni la instalación física.

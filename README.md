@@ -1,4 +1,6 @@
 # TurnSync
+[Configuración y pruebas del bloque 3 · Firebase y acceso multiempresa](BLOQUE3.md)
+
 
 [Bloque 2 · Mi cuadrante e importación](docs/bloque-2.md)
 
