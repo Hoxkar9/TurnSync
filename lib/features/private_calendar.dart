@@ -99,6 +99,33 @@ class _MonthlyState extends State<PrivateMonthly> {
     }
   }
 
+  Future<void> reviewHours(PdfDay day) async {
+    final start = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 8, minute: 0),
+      helpText: t('Entrada', 'Start'),
+    );
+    if (!mounted || start == null) return;
+    final end = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 15, minute: 0),
+      helpText: t('Salida', 'End'),
+    );
+    if (!mounted || end == null) return;
+    final a = start.hour * 60 + start.minute, b = end.hour * 60 + end.minute;
+    if (a == b || (b - a) % 1440 > 960 || (day.kind == Kind.night) != (b < a)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t('Horario incompatible', 'Incompatible hours')),
+        ),
+      );
+      return;
+    }
+    setState(
+      () => selected.reviewed[day.code] = '${day.code}:${clock(a)}-${clock(b)}',
+    );
+  }
+
   void showDay(int i, PdfDay day, ComparedDay? diff) {
     final loc = MaterialLocalizations.of(context);
     showDialog<void>(
@@ -129,6 +156,19 @@ class _MonthlyState extends State<PrivateMonthly> {
           ),
         ),
         actions: [
+          if (diff == null && day.shift == null && day.kind != null)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                reviewHours(day);
+              },
+              child: Text(
+                t(
+                  'Revisar horario de ${day.code} en esta fila y mes',
+                  'Review ${day.code} hours for this row and month',
+                ),
+              ),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(loc.closeButtonLabel),

@@ -51,4 +51,12 @@ class DocumentTest {
         check(metadata.first()["yellow"]==true && metadata.last()["yellow"]==false)
         check(metadata.first()["rule"]=="m8:08:00-15:00")
     }
+    @Test fun february() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val bytes = instrumentation.context.assets.open("february.pdf").use { it.readBytes() }
+        val metadata = mutableListOf<Map<String,Any>>()
+        val row = requireNotNull(Monthly.read(instrumentation.targetContext,bytes,true,metadata)).single()
+        check(row.size==33 && row[2]=="2" && row[3]=="2028" && row[4]=="t T4")
+        check(metadata.single()["site"]=="T123" && metadata.single()["category"]=="C")
+    }
 }

@@ -92,8 +92,9 @@ object Monthly {
                 require(width in 400f..1600f && doc.getPage(page-1).cropBox.height in 200f..1600f)
                 val image = PDFRenderer(doc).renderImage(page-1)
                 fun meta(y: Float) {
-                    val left = lines.filter { it.first().y < y }.map { line ->
-                        join(line.filter { it.x < width*0.28f }).uppercase()
+                    val headerY = lines.last { it.first().y < y && join(it).contains("1234567891011121314") }.first().y
+                    val left = lines.filter { it.first().y in (headerY-55)..headerY }.map { line ->
+                        join(line.filter { it.x < width*0.32f }).uppercase()
                     }
                     val category = left.lastOrNull { it.contains("COORDINADORES") || it.contains("CONDUCTORES") }
                     val site = left.lastOrNull { it.contains("T123") || it.contains("T4") }

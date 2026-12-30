@@ -59,6 +59,8 @@ class PdfDay {
 class PdfRow {
   final List<String> data;
   final Map meta;
+  // Session-only corrections, scoped to one anonymous row and one month.
+  final Map<String, String> reviewed = {};
   PdfRow(this.data, this.meta);
   bool get annual => meta['annual'] == true;
   bool get restricted => meta['yellow'] == true;
@@ -69,8 +71,11 @@ class PdfRow {
   List<PdfDay> get days => data
       .skip(4)
       .map(
-        (s) =>
-            PdfDay.parse(s, restricted: restricted, rule: meta['rule'] ?? ''),
+        (s) => PdfDay.parse(
+          s,
+          restricted: restricted,
+          rule: reviewed[s.split(' ').first] ?? meta['rule'] ?? '',
+        ),
       )
       .toList();
   bool matches(PdfRow other) =>
