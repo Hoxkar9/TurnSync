@@ -7,11 +7,35 @@ En la bienvenida puedes cambiar de español a inglés. Pulsa **Iniciar sesión**
 ## Descargar e instalar desde Android
 
 1. Abre [TurnSync Android en GitHub Actions](https://github.com/Hoxkar9/TurnSync/actions/workflows/android.yml) en el navegador e inicia sesión en GitHub. Si faltan controles, activa la vista de escritorio.
-2. Elige una ejecución correcta de la rama y el commit que quieras probar. En **Artifacts**, descarga **TurnSync-debug**. El enlace requiere acceso al repositorio y un artefacto vigente.
+2. Elige una ejecución correcta de main posterior al cambio de firma y con versión superior a la instalada. En **Artifacts**, descarga **TurnSync-debug-0.1.N**. El enlace requiere acceso al repositorio y un artefacto vigente.
 3. En **Archivos → Descargas**, extrae el ZIP y abre **app-debug.apk**. Si Android lo pide, permite temporalmente instalar aplicaciones de esa fuente y pulsa **Instalar**. Revoca ese permiso al terminar.
-4. Si hay un conflicto de firma con otra compilación debug, desinstala la copia anterior solo si puedes perder sus datos. Usa únicamente artefactos de confianza. Este APK es de pruebas.
+4. Desde las compilaciones antiguas del bloque 1 hay que desinstalar una vez antes de instalar el primer APK de firma persistente. Guarda antes cualquier dato que quieras conservar. Después pulsa **Actualizar** en cada nueva instalación. Si vuelve a fallar, conserva la instalación y comprueba la firma y versión antes de borrar nada.
 
-El flujo se ejecuta en Pull Requests hacia main y al integrar cambios en main. Una vez presente en la rama predeterminada, también se puede lanzar desde **Actions → TurnSync Android → Run workflow** seleccionando la rama. Permite generar el APK desde el móvil sin instalar herramientas de desarrollo.
+## Firma de prueba y actualizaciones
+
+Los dos APK originales de la PR #1 y main tenían el mismo identificador `app.turnsync.mobile` y versión `0.1.0+1`. Los runners generaron certificados debug distintos (SHA-256 con prefijos `660f8ea8` y `7cb1dc91`). Android exige continuidad de firma para actualizar. La firma de pruebas es exclusiva para este canal, nunca para producción.
+
+### Configuración inicial por un administrador
+
+1. Desde una copia revisada de esta rama en un equipo privado con Bash, JDK 17, Git, OpenSSL, base64 y GitHub CLI, ejecuta `gh auth login` con una cuenta que pueda administrar secretos de Actions de Hoxkar9/TurnSync.
+2. Ejecuta **una sola vez** `bash scripts/setup-test-signing.sh`. Si ya creaste los dos secretos manualmente, omite este paso. El script genera un PKCS12 RSA de 3072 bits con alias `turnsync` y contraseña aleatoria compartida por almacén y clave. En [Secrets and variables → Actions](https://github.com/Hoxkar9/TurnSync/settings/secrets/actions) comprueba los nombres `TURNSYNC_TEST_KEYSTORE` (PKCS12 en Base64) y `TURNSYNC_TEST_PASSWORD` (contraseña sin salto de línea). Base64 no cifra.
+3. Haz una copia cifrada de `~/.turnsync-test-signing/test.p12` y guarda `password.txt` en un gestor de contraseñas. Elimina las copias sin cifrar tras verificar la recuperación. Nunca los pongas en Git, tickets, chats ni artefactos. Si falla la carga, conserva los originales. Para restaurar los secretos desde el directorio privado, usa únicamente la misma clave:
+
+```bash
+tr -d '\r\n' < password.txt | gh secret set TURNSYNC_TEST_PASSWORD -R Hoxkar9/TurnSync
+base64 < test.p12 | tr -d '\r\n' | gh secret set TURNSYNC_TEST_KEYSTORE -R Hoxkar9/TurnSync
+```
+
+El flujo comprueba la huella SHA-256 pública del certificado de prueba antes de publicar. Si falla, revisa los secretos y recupera la clave original. No cambies la huella para aceptar una clave nueva.
+
+Limita los permisos de escritura al repositorio y revisa cambios de workflows y scripts antes de integrarlos. La pérdida de la clave impide actualizar las instalaciones existentes por esta vía.
+
+### Cada nueva versión
+
+- Las PR validan dos APK consecutivos con una clave efímera y comparan los certificados. No se distribuyen ni se les inyectan los secretos de firma.
+- Al integrar en main o ejecutar **Actions → TurnSync Android → Run workflow → main**, el flujo firma con los secretos, verifica el certificado, paquete y versiones y publica el ZIP. Sin secretos válidos falla antes de publicar. Descarga el APK de la ejecución de main, nunca una compilación local con firma debug.
+- `versionCode = run_number × 100 + run_attempt` y `versionName = 0.1.<versionCode>`. Por ejemplo, la ejecución 8, intento 1, genera 801 y 0.1.801. Se reservan 99 intentos y puede haber saltos por las PR. Para avanzar, lanza una ejecución nueva, evita relanzar ejecuciones antiguas y conserva el flujo android.yml. Si se reinicia su contador, añade un desplazamiento superior al máximo distribuido antes de publicar.
+- Para comprobar manualmente dos APK con Android Build Tools, compara `apksigner verify --print-certs archivo.apk` y `aapt dump badging archivo.apk`. Deben coincidir el certificado SHA-256 y el paquete y aumentar el código. Con un dispositivo de prueba conectado, usa `adb install -r archivo.apk` en orden ascendente y verifica que la segunda instalación devuelve Success sin desinstalar.
 
 ## Compilación local
 

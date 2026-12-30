@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -25,9 +27,50 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Version and Android tools
+        run: |
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          (( GITHUB_RUN_ATTEMPT < 100 && code <= 2100000000 ))
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          echo "VERSION=0.1.$code" >> "$GITHUB_ENV"
+      - name: Build debug APK
+        run: flutter build apk --debug --build-number="$CODE" --build-name="$VERSION"
+      - name: Check two consecutive versions with an ephemeral key
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          export TURNSYNC_TEST_PASSWORD=$(openssl rand -hex 32)
+          keytool -genkeypair -alias turnsync -keyalg RSA -keysize 3072 -validity 2 \
+            -storetype PKCS12 -keystore "$temp/test.p12" \
+            -storepass:env TURNSYNC_TEST_PASSWORD -dname 'CN=CI only'
+          export TURNSYNC_TEST_KEYSTORE=$(base64 -w0 "$temp/test.p12")
+          bash scripts/sign-test-apk.sh "$CODE" "$VERSION" "$temp/first.apk"
+          next=$((CODE + 1))
+          flutter build apk --debug --build-number="$next" --build-name="0.1.$next"
+          bash scripts/sign-test-apk.sh "$next" "0.1.$next" "$temp/second.apk"
+          for file in first second; do
+            apksigner verify --print-certs "$temp/$file.apk" | grep 'certificate SHA-256 digest:' > "$temp/$file.sha"
+          done
+          cmp "$temp/first.sha" "$temp/second.sha"
+      - name: Sign and verify persistent test APK
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TURNSYNC_TEST_KEYSTORE: ${{ secrets.TURNSYNC_TEST_KEYSTORE }}
+          TURNSYNC_TEST_PASSWORD: ${{ secrets.TURNSYNC_TEST_PASSWORD }}
+        run: bash scripts/sign-test-apk.sh "$CODE" "$VERSION" app-debug.apk
+      - name: Check public signing identity
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          cert=$(apksigner verify --print-certs app-debug.apk | awk '/certificate SHA-256 digest:/ {print $NF}')
+          [[ "$cert" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$cert" == "6209dbd2523d179b5b553e2ae81830b3d1b94c3e718383ee859b4c4512a1e017" ]] || { echo "::error::Unexpected signing certificate"; exit 1; }
+          echo "TurnSync $VERSION certificate SHA-256 $cert"
+      - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          name: TurnSync-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: TurnSync-debug-${{ env.VERSION }}
+          path: app-debug.apk
           if-no-files-found: error
