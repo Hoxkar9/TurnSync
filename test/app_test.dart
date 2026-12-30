@@ -41,7 +41,7 @@ void main() {
         await tap(section.es);
         expect(find.byType(SectionPage), findsOneWidget);
         expect(find.text(section.es), findsOneWidget);
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(find.text('Menú principal'), findsOneWidget);
       }
