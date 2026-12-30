@@ -84,8 +84,8 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(MaterialApp(home: ImportPage(member, [member])));
-      await tester.ensureVisible(find.text('Private monthly PDF'));
-      await tester.tap(find.text('Private monthly PDF'));
+      await tester.ensureVisible(find.text('Private monthly or annual PDF'));
+      await tester.tap(find.text('Private monthly or annual PDF'));
       await tester.pumpAndSettle();
       expect(find.text('T4'), findsOneWidget);
       expect(find.text('LC'), findsOneWidget);

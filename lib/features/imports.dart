@@ -1,3 +1,5 @@
+import 'private_calendar.dart';
+export 'private_calendar.dart' show PrivateMonthly;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/importer.dart';
@@ -38,7 +40,12 @@ class _ImportState extends State<ImportPage> {
             .toList();
         await Navigator.push<void>(
           context,
-          MaterialPageRoute(builder: (_) => PrivateMonthly(schedules)),
+          MaterialPageRoute(
+            builder: (_) => PrivateMonthly(
+              schedules,
+              meta: result['meta'] as List? ?? const [],
+            ),
+          ),
         );
         return;
       }
@@ -66,8 +73,8 @@ class _ImportState extends State<ImportPage> {
         message(
           privatePdf
               ? t(
-                  'No se reconoce la tabla mensual PROG / REAL. Se necesita un PDF con texto.',
-                  'Unrecognized PROG / REAL monthly table. A text PDF is required.',
+                  'Revisa la plantilla mensual o anual. Se necesita un PDF con texto.',
+                  'Check the monthly or annual template. A text PDF is required.',
                 )
               : t(
                   'No se pudo leer el documento. Revisa formato y tamaño.',
@@ -141,7 +148,7 @@ class _ImportState extends State<ImportPage> {
     if (!mounted || confirm != true) return;
     setState(() => busy = true);
     try {
-      await store.publish(member, entries, confirmed: true);
+      await store.publish(member, entries, confirmed: true, annual: month == 0);
       if (!mounted) return;
       setState(() {
         source = [];
@@ -435,14 +442,17 @@ class _ImportState extends State<ImportPage> {
                           OutlinedButton.icon(
                             icon: const Icon(Icons.privacy_tip_outlined),
                             label: Text(
-                              t('PDF mensual privado', 'Private monthly PDF'),
+                              t(
+                                'PDF mensual o anual privado',
+                                'Private monthly or annual PDF',
+                              ),
                             ),
                             onPressed: () => pick(privatePdf: true),
                           ),
                           Text(
                             t(
-                              'PROG / REAL · Solo consulta, sin nombres ni publicación.',
-                              'PROG / REAL · Read only, no names or publishing.',
+                              'Solo consulta, sin nombres ni publicación.',
+                              'Read only, no names or publishing.',
                             ),
                           ),
                           const Divider(),
@@ -484,126 +494,6 @@ class _ImportState extends State<ImportPage> {
                       ],
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class PrivateMonthly extends StatefulWidget {
-  final List<List<String>> schedules;
-  const PrivateMonthly(this.schedules, {super.key});
-  @override
-  State<PrivateMonthly> createState() => _MonthlyState();
-}
-
-class _MonthlyState extends State<PrivateMonthly> {
-  int selected = 0;
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tr;
-    final row = widget.schedules[selected];
-    final days = row.skip(4).toList();
-    String alias(List<String> r) =>
-        '${t("Página", "Page")} ${r[0]} · ${t("Fila", "Row")} ${r[1]}';
-    return Scaffold(
-      appBar: AppBar(title: Text(t('Vista privada', 'Private preview'))),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 660),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Card(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          Text(
-                            '${row[2]} / ${row[3]} · ${widget.schedules.length} ${t("filas", "rows")}',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          Text(
-                            t(
-                              'Solo consulta. Elige la fila por su posición en el PDF. ? indica un valor sin reconocer.',
-                              'Read only. Select the row by position in the PDF. ? means an unrecognized value.',
-                            ),
-                          ),
-                          DropdownButton<int>(
-                            value: selected,
-                            isExpanded: true,
-                            items: [
-                              for (final (i, r) in widget.schedules.indexed)
-                                DropdownMenuItem(
-                                  value: i,
-                                  child: Text(alias(r)),
-                                ),
-                            ],
-                            onChanged: (v) => setState(() => selected = v!),
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final (i, cell) in days.indexed)
-                                Container(
-                                  width: 74,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    color:
-                                        (cell.contains('?')
-                                                ? Theme.of(
-                                                    context,
-                                                  ).colorScheme.secondary
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary)
-                                            .withAlpha(30),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        '${i + 1}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelSmall,
-                                      ),
-                                      Text(
-                                        cell.split(' ').first.isEmpty
-                                            ? '—'
-                                            : cell.split(' ').first,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
-                                      ),
-                                      Text(cell.split(' ').skip(1).join(' ')),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          t('Descartar vista previa', 'Discard preview'),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),

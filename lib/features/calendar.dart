@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/organization.dart';
 import '../core/roster.dart';
 import '../core/strings.dart';
+import 'private_calendar.dart';
 
 class CalendarPage extends StatefulWidget {
   final Membership member;
@@ -58,6 +59,13 @@ class _CalendarState extends State<CalendarPage> {
               title: Text(label(s.kind)),
               subtitle: Text(s.hours),
             ),
+            if (Roster.instance.indicative(member, d))
+              Text(
+                context.tr(
+                  'Turno anual orientativo',
+                  'Provisional annual shift',
+                ),
+              ),
             if (s.overnight)
               Text(context.tr('Salida al día siguiente', 'Ends next day')),
             Text('${context.tr("Total", "Total")} · ${clock(s.minutes)} h'),
@@ -114,6 +122,8 @@ class _CalendarState extends State<CalendarPage> {
                         ),
                       ),
                     ),
+                    if (Roster.instance.indicative(member, d))
+                      const Icon(Icons.schedule, size: 13),
                     const SizedBox(height: 4),
                     Tooltip(
                       message: label(s.kind),
@@ -142,7 +152,14 @@ class _CalendarState extends State<CalendarPage> {
     final stats = {
       t('Días trabajados', 'Worked days'): '${summary.worked}',
       t('Horas programadas', 'Scheduled hours'): '${clock(summary.minutes)} h',
-      for (final k in [Kind.off, Kind.vacation, Kind.holiday, Kind.extra])
+      for (final k in [
+        Kind.off,
+        Kind.agreement,
+        Kind.vacationOff,
+        Kind.vacation,
+        Kind.holiday,
+        Kind.extra,
+      ])
         label(k): '${summary.count(k)}',
     };
     Widget arrow(int n, bool year) => IconButton(
@@ -267,7 +284,17 @@ class _CalendarState extends State<CalendarPage> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: Text(context.label(Section.roster))),
+      appBar: AppBar(
+        title: Text(context.label(Section.roster)),
+        actions: [
+          if (member.manager)
+            IconButton(
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              tooltip: t('Consultar PDF privado', 'Private PDF preview'),
+              onPressed: () => openPrivate(context),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,

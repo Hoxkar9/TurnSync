@@ -57,7 +57,10 @@ void main() {
       2026,
       7,
     );
-    expect(p.errors.values.toSet(), Problem.values.toSet());
+    expect(
+      p.errors.values.toSet(),
+      Problem.values.toSet()..remove(Problem.grant),
+    );
     expect(p.errors.length, 8);
   });
   test('Solo gestor, aislamiento y actualización parcial confirmada', () async {

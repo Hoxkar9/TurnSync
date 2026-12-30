@@ -7,6 +7,8 @@ enum Kind {
   afternoon('T', 'Tarde', 'Afternoon', 0xffff945a),
   night('N', 'Noche', 'Night', 0xffb49aff),
   off('L', 'Libre', 'Off', 0xffc7d0de),
+  agreement('LC', 'Libre de convenio', 'Agreement day off', 0xff90b8eb),
+  vacationOff('LV', 'Libre de vacaciones', 'Vacation rest day', 0xffb5e3b1),
   vacation('V', 'Vacaciones', 'Vacation', 0xff75dfa6),
   holiday('F', 'Festivo', 'Holiday', 0xffff91ae),
   leave('P', 'Permiso', 'Leave', 0xff68cef6),
@@ -26,6 +28,12 @@ class Shift {
   final Kind kind;
   final int? start, end;
   final String note;
+  bool get protected => [
+    Kind.vacation,
+    Kind.vacationOff,
+    Kind.agreement,
+    Kind.holiday,
+  ].contains(kind);
   const Shift(this.kind, [this.start, this.end, this.note = '']);
   bool get overnight => start != null && end! < start!;
   int get minutes => start == null ? 0 : (end! - start!) % 1440;
@@ -84,12 +92,36 @@ class Roster {
   String _key(Membership m, String id, DateTime d) =>
       '${m.scope}/$id/${iso(d)}';
 
+  dynamic _effective(String key) => _data[key] ?? _data['annual/$key'];
+
+  bool indicative(Membership m, DateTime d) {
+    final key = _key(m, m.worker, d);
+    final annual = _data['annual/$key'];
+    return annual != null &&
+        !_data.containsKey(key) &&
+        !Shift.decode(annual).protected;
+  }
+
+  bool conflicts(Membership m, Entry entry, {required bool annual}) {
+    if (!m.manager) throw StateError('Denied');
+    final key = _key(m, entry.worker, entry.date);
+    final previous = _data['annual/$key'];
+    final monthly = _data[key];
+    return (previous != null &&
+            Shift.decode(previous).protected &&
+            Shift.decode(previous).kind != entry.shift.kind) ||
+        (annual &&
+            entry.shift.protected &&
+            monthly != null &&
+            Shift.decode(monthly).kind != entry.shift.kind);
+  }
+
   Shift mine(Membership m, DateTime d) {
     if (!m.allows(m.site, Permission.viewRoster) ||
         !m.profile.workers.contains(m.worker)) {
       throw StateError('Denied');
     }
-    final value = _data[_key(m, m.worker, d)];
+    final value = _effective(_key(m, m.worker, d));
     if (value != null) return Shift.decode(value);
     const cycle = 'MMTTNNLLMMTTNNLLVVFPLBDL';
     final days = DateTime.utc(
@@ -119,22 +151,25 @@ class Roster {
     if (!m.manager || !m.profile.workers.contains(worker)) {
       throw StateError("Denied");
     }
-    final v = _data[_key(m, worker, date)];
+    final v = _effective(_key(m, worker, date));
     return v == null ? null : Shift.decode(v);
   }
 
   bool exists(Membership m, Entry e) =>
-      m.manager && _data.containsKey(_key(m, e.worker, e.date));
+      m.manager && _effective(_key(m, e.worker, e.date)) != null;
 
   Future<void> publish(
     Membership m,
     List<Entry> entries, {
     required bool confirmed,
+    bool annual = false,
   }) async {
     if (!m.manager || !confirmed || entries.isEmpty) throw StateError('Denied');
+    final prefix = annual ? 'annual/' : '';
     final updates = <String, dynamic>{};
     for (final e in entries) {
-      final key = _key(m, e.worker, e.date);
+      if (conflicts(m, e, annual: annual)) throw StateError('Protected grant');
+      final key = prefix + _key(m, e.worker, e.date);
       if (!m.profile.workers.contains(e.worker) ||
           updates.containsKey(key) ||
           !m.profile.shifts.containsKey(e.shift.kind) ||
@@ -148,7 +183,9 @@ class Roster {
       for (final delta in [-1, 1]) {
         final d = DateTime(e.date.year, e.date.month, e.date.day + delta);
         final key = _key(m, e.worker, d);
-        final other = updates[key] ?? _data[key];
+        final other = annual
+            ? (_data[key] ?? updates['annual/$key'] ?? _data['annual/$key'])
+            : (updates[key] ?? _effective(key));
         if (other == null) continue;
         final adjacent = Shift.decode(other);
         if (overlaps(
@@ -161,6 +198,7 @@ class Roster {
     }
     final event = {
       'actor': m.worker,
+      'annual': annual,
       'at': DateTime.now().toUtc().toIso8601String(),
       'dates': updates.keys.toList(),
       'previous': {

@@ -120,6 +120,7 @@ enum Problem {
   code('Código desconocido', 'Unknown code'),
   hours('Horario incompatible', 'Incompatible hours'),
   duplicate('Fecha duplicada', 'Duplicate date'),
+  grant('Concesión anual protegida', 'Protected annual grant'),
   overlap('Turnos solapados', 'Overlapping shifts');
 
   const Problem(this.es, this.en);
@@ -175,6 +176,10 @@ class RosterPreview {
     }
     for (final item in entries.entries) {
       final e = item.value;
+      if (store?.conflicts(m, e, annual: month == null) == true) {
+        errors[item.key] = Problem.grant;
+        continue;
+      }
       for (final n in [-1, 1]) {
         final d = DateTime(e.date.year, e.date.month, e.date.day + n);
         final j = seen['${e.worker}/${iso(d)}'];
