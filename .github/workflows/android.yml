@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   debug:
+    env:
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -25,8 +27,14 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
+      - name: Flutter analyze
+        run: |
+          set -o pipefail
+          flutter analyze 2>&1 | tee analysis.log || { head -30 analysis.log | while read -r line; do echo "::error::$line"; done; exit 1; }
+      - name: Flutter test
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee tests.log || { head -55 tests.log | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
         run: |
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
@@ -35,7 +43,9 @@ jobs:
           echo "CODE=$code" >> "$GITHUB_ENV"
           echo "VERSION=0.1.$code" >> "$GITHUB_ENV"
       - name: Build debug APK
-        run: flutter build apk --debug --build-number="$CODE" --build-name="$VERSION"
+        run: |
+          set -o pipefail
+          flutter build apk --debug --build-number="$CODE" --build-name="$VERSION" 2>&1 | tee build.log || { grep -E "e: |error:|^> |failed" build.log | head -15 | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Check two consecutive versions with an ephemeral key
         if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
         run: |
@@ -74,3 +84,43 @@ jobs:
           name: TurnSync-debug-${{ env.VERSION }}
           path: app-debug.apk
           if-no-files-found: error
+  documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+      - run: |
+          flutter pub get
+          flutter build apk --debug
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          script: cd android && ./gradlew connectedDebugAndroidTest --max-workers=2
+      - name: Verify individual test results
+        if: always()
+        run: |
+          python - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          passed = set()
+          for f in pathlib.Path('build').rglob('TEST-*.xml'):
+              for case in ET.parse(f).iter('testcase'):
+                  name = case.get('name')
+                  if len(case):
+                      print('::error::', name, (case[0].get('message') or case[0].text or 'Unknown').strip().splitlines()[0][:500])
+                  else:
+                      passed.add(name)
+          print('::notice::',sorted(passed))
+          assert {'csv','xls','xlsx','pdf','scanned','png','jpg','monthly','annual','february'} <= passed
+          PY
