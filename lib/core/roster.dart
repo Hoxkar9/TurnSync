@@ -116,8 +116,9 @@ class Roster {
   }
 
   Shift? published(Membership m, String worker, DateTime date) {
-    if (!m.manager || !m.profile.workers.contains(worker))
+    if (!m.manager || !m.profile.workers.contains(worker)) {
       throw StateError("Denied");
+    }
     final v = _data[_key(m, worker, date)];
     return v == null ? null : Shift.decode(v);
   }

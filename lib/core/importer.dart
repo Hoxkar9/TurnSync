@@ -40,12 +40,36 @@ class Layout {
         row[columns[f]!].trim(),
   ];
 
+  // One worker per row, dates in the header. Empty cells leave existing days intact.
+  List<List<String>> matrix(List<List<String>> table) {
+    final id = columns[Field.worker]!;
+    if (id < 0) throw const FormatException();
+    final result = <List<String>>[];
+    for (final row in table.skip(1)) {
+      for (final (index, value) in row.indexed) {
+        if (index == id || value.trim().isEmpty) continue;
+        result.add([
+          id < row.length ? row[id] : '',
+          index < table.first.length ? table.first[index] : '',
+          value.trim(),
+          '',
+          '',
+          '',
+        ]);
+        if (result.length > 5000) throw const FormatException();
+      }
+    }
+    if (result.isEmpty) throw const FormatException();
+    return result;
+  }
+
   Kind? resolve(String raw) {
     final code = raw.trim().toUpperCase();
     if (aliases.containsKey(code)) return aliases[code];
     for (final k in Kind.values) {
-      if ([k.code, k.en.toUpperCase(), k.es.toUpperCase()].contains(code))
+      if ([k.code, k.en.toUpperCase(), k.es.toUpperCase()].contains(code)) {
         return k;
+      }
     }
     return null;
   }
@@ -81,8 +105,9 @@ DateTime? parseDate(String raw, int year, int? month) {
 
 int? parseTime(String value) {
   final number = double.tryParse(value);
-  if (number != null && number >= 0 && number < 1)
+  if (number != null && number >= 0 && number < 1) {
     return (number * 1440).round();
+  }
   final match = RegExp(r'^(\d{1,2}):(\d{2})(?::00)?$').firstMatch(value);
   if (match == null) return null;
   final h = int.parse(match[1]!), m = int.parse(match[2]!);
@@ -101,10 +126,10 @@ enum Problem {
   final String es, en;
 }
 
-class Preview {
+class RosterPreview {
   final errors = <int, Problem>{};
   final entries = <int, Entry>{};
-  Preview(
+  RosterPreview(
     Membership m,
     Layout layout,
     List<List<String>> rows,

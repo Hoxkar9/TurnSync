@@ -16,7 +16,7 @@ class ImportPage extends StatefulWidget {
 class _ImportState extends State<ImportPage> {
   late Membership member = widget.member;
   int year = DateTime.now().year, month = DateTime.now().month;
-  bool busy = false;
+  bool busy = false, matrix = false;
   final store = Roster.instance;
   List<List<String>> source = [], rows = [];
   late Layout layout;
@@ -37,6 +37,10 @@ class _ImportState extends State<ImportPage> {
       setState(() {
         source = data;
         layout = Layout(source.first);
+        matrix =
+            layout.columns[Field.worker]! >= 0 &&
+            layout.columns[Field.date]! < 0 &&
+            layout.columns[Field.code]! < 0;
         rows = [];
       });
     } on MissingPluginException {
@@ -47,13 +51,14 @@ class _ImportState extends State<ImportPage> {
         ),
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         message(
           t(
             'No se pudo leer el documento. Revisa formato y tamaño.',
             'Cannot read document. Check format and size.',
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -93,7 +98,7 @@ class _ImportState extends State<ImportPage> {
     if (save == true && mounted) setState(() => rows[index] = copy);
   }
 
-  Future<void> publish(Preview preview) async {
+  Future<void> publish(RosterPreview preview) async {
     final entries = preview.entries.values.toList();
     final count = entries.where((e) => store.exists(member, e)).length;
     final confirm = await showDialog<bool>(
@@ -148,33 +153,56 @@ class _ImportState extends State<ImportPage> {
           maxLines: 6,
           overflow: TextOverflow.ellipsis,
         ),
-        CheckboxListTile(
+        SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          value: layout.header,
-          title: Text(t('Primera fila de encabezado', 'Header row')),
-          onChanged: (v) => setState(() => layout.header = v!),
+          value: matrix,
+          title: Text(t('Fechas en columnas', 'Dates across columns')),
+          onChanged: (v) => setState(() => matrix = v),
         ),
-        for (final f in Field.values)
-          DropdownButtonFormField<int>(
-            value: layout.columns[f],
-            isExpanded: true,
-            decoration: InputDecoration(labelText: t(f.es, f.en)),
-            items: [
-              const DropdownMenuItem(value: -1, child: Text('—')),
-              for (int i = 0; i < width; i++)
-                DropdownMenuItem(
-                  value: i,
-                  child: Text(
-                    '${i + 1} · ${i < source.first.length ? source.first[i] : ""}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (v) => setState(() => layout.columns[f] = v!),
+        if (!matrix)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: layout.header,
+            title: Text(t('Primera fila de encabezado', 'Header row')),
+            onChanged: (v) => setState(() => layout.header = v!),
           ),
+        for (final f in Field.values)
+          if (!matrix || f == Field.worker)
+            DropdownButtonFormField<int>(
+              key: ValueKey(f),
+              value: layout.columns[f],
+              isExpanded: true,
+              decoration: InputDecoration(labelText: t(f.es, f.en)),
+              items: [
+                const DropdownMenuItem(value: -1, child: Text('—')),
+                for (int i = 0; i < width; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      '${i + 1} · ${i < source.first.length ? source.first[i] : ""}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() => layout.columns[f] = v!),
+            ),
         const SizedBox(height: 12),
         FilledButton(
           onPressed: () {
+            if (matrix) {
+              try {
+                final expanded = layout.matrix(source);
+                setState(() => rows = expanded);
+              } on FormatException {
+                message(
+                  t(
+                    'Comprueba ID y datos (máximo 5000 turnos)',
+                    'Check ID and data (5000 shifts max)',
+                  ),
+                );
+              }
+              return;
+            }
             final cols = layout.columns.values.where((c) => c >= 0);
             if (cols.toSet().length != cols.length ||
                 [
@@ -207,7 +235,7 @@ class _ImportState extends State<ImportPage> {
   }
 
   Widget preview() {
-    final p = Preview(
+    final p = RosterPreview(
       member,
       layout,
       rows,
@@ -296,8 +324,9 @@ class _ImportState extends State<ImportPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (!member.manager)
+    if (!member.manager) {
       return const Scaffold(body: Center(child: Icon(Icons.lock)));
+    }
     final loc = MaterialLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(t('Importar cuadrantes', 'Import schedules'))),

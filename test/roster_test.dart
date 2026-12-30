@@ -29,7 +29,7 @@ void main() {
     final m = (await directory.memberships('manager')).last;
     final mapping = Layout(['fecha', 'empleado', 'turno']);
     mapping.aliases['X'] = Kind.morning;
-    final annual = Preview(
+    final annual = RosterPreview(
       m,
       mapping,
       [
@@ -41,7 +41,7 @@ void main() {
     );
     expect(annual.errors, isEmpty);
     expect(annual.entries.length, 2);
-    final p = Preview(
+    final p = RosterPreview(
       m,
       layout,
       [
@@ -65,7 +65,7 @@ void main() {
     final workers = await directory.memberships('demo');
     final second = (await directory.memberships('second')).last;
     final store = Roster();
-    final entries = Preview(
+    final entries = RosterPreview(
       manager,
       layout,
       [row],

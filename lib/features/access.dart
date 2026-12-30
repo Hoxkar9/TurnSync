@@ -1,4 +1,3 @@
-import '../core/organization.dart';
 import 'package:flutter/material.dart';
 
 import '../core/organization.dart';
@@ -141,8 +140,9 @@ class _LoginState extends State<Login> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     final items = snapshot.data;
-                    if (items == null || items.isEmpty)
+                    if (items == null || items.isEmpty) {
                       return Text(context.placeholder);
+                    }
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
