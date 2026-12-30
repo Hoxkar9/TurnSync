@@ -51,9 +51,10 @@ class MainActivity : FlutterActivity() {
                             memory.write(buffer,0,n)
                         }
                     }
-                    val monthly = Monthly.read(applicationContext, memory.toByteArray(), strict)
+                    val meta = mutableListOf<Map<String,Any>>()
+                    val monthly = Monthly.read(applicationContext, memory.toByteArray(), strict, meta)
                     if (monthly != null) {
-                        runOnUiThread { reply.success(mapOf("monthly" to monthly)) }
+                        runOnUiThread { reply.success(mapOf("monthly" to monthly, "meta" to meta)) }
                         return@Thread
                     }
                 }

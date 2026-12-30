@@ -39,4 +39,16 @@ class DocumentTest {
         check(runCatching { Monthly.read(InstrumentationRegistry.getInstrumentation().targetContext,plain,true) }.isFailure)
         check(Monthly.read(InstrumentationRegistry.getInstrumentation().targetContext,plain,false)==null)
     }
+    @Test fun annual() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val bytes = instrumentation.context.assets.open("annual.pdf").use { it.readBytes() }
+        val metadata = mutableListOf<Map<String,Any>>()
+        val rows = requireNotNull(Monthly.read(instrumentation.targetContext, bytes,true,metadata))
+        check(rows.size==24 && rows[1].size==33)
+        check(rows.filter { it[1]=="1" }.sumOf { it.size-4 }==366)
+        check(rows[0][6]=="LC" && rows.last()[12]=="Vt")
+        check(metadata.first()["category"]=="C" && metadata.first()["site"]=="T123")
+        check(metadata.first()["yellow"]==true && metadata.last()["yellow"]==false)
+        check(metadata.first()["rule"]=="m8:08:00-15:00")
+    }
 }

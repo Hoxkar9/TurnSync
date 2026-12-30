@@ -122,5 +122,5 @@ jobs:
                   else:
                       passed.add(name)
           print('::notice::',sorted(passed))
-          assert {'csv','xls','xlsx','pdf','scanned','png','jpg','monthly'} <= passed
+          assert {'csv','xls','xlsx','pdf','scanned','png','jpg','monthly','annual'} <= passed
           PY
