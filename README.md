@@ -48,7 +48,7 @@ flutter doctor -v
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug
+TURNSYNC_LAB=true flutter build apk --debug --dart-define=TURNSYNC_LAB=true
 ```
 
 El APK queda en `build/app/outputs/flutter-apk/app-debug.apk`. Para desarrollo conecta un Android con depuración USB o inicia un emulador y usa `flutter run`. Para web usa `flutter run -d chrome`. iOS y macOS requieren macOS y Xcode. Windows requiere Visual Studio con desarrollo de escritorio C++.

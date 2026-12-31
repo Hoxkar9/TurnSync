@@ -205,7 +205,9 @@ test("role limited to company, individual denial takes priority and suspension c
     ),
   );
   await assertSucceeds(read());
+  await assertSucceeds(getDoc(doc(worker, c + "/roles/" + role)));
   await manage("admin", { ...rank, site: "Other" });
+  await assertFails(getDoc(doc(worker, c + "/roles/" + role)));
   await assertFails(read());
   await assert.rejects(manage("admin", assign));
   await manage("admin", rank);
@@ -349,6 +351,33 @@ test("owner can appoint administrator, same identity can join another company in
     false,
   );
 });
+test("revoking a membership preserves other companies and the stored schedule", async () => {
+  const identity = await auth.getUserByEmail(profile.email);
+  const uid = identity.uid;
+  const client = user(uid, true, Math.ceil(Date.now() / 1000) + 2);
+  const roster = c + "/rosters/" + uid;
+  const saved = { days: { "2027-01-03": "N" } };
+  await db.doc(roster).set(saved);
+  await manage("admin", {
+    company,
+    action: "assign",
+    uid,
+    role: "",
+    allow: ["roster"],
+    deny: [],
+  });
+  await assertSucceeds(getDoc(doc(client, roster)));
+  await assertSucceeds(getDoc(doc(client, b)));
+  const revoke = { company, action: "status", uid, active: false };
+  await assert.rejects(manage("foreign", revoke));
+  await manage("admin", revoke);
+  await assertFails(getDoc(doc(client, roster)));
+  await assertFails(getDoc(doc(client, c)));
+  await assertSucceeds(getDoc(doc(client, b)));
+  await manage("admin", { ...revoke, active: true });
+  assert.deepEqual((await getDoc(doc(client, roster))).data(), saved);
+});
+
 test("callable boundary rejects unauthenticated, stale and suspended requests", async () => {
   const api = require("./index");
   const { uid, email } = await auth.createUser({

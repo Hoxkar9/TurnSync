@@ -83,7 +83,18 @@ void main() {
       await expectLater(lab.login('pilot', pass), throwsStateError);
       await lab.login('boss', pass);
       await lab.toggle('pilot');
+      lab.exit();
+      await lab.login('owner', pass);
+      await lab.toggle(a, company: true);
+      lab.exit();
+      await expectLater(lab.login('boss', pass), throwsStateError);
+      await expectLater(lab.login('pilot', pass), throwsStateError);
+      await lab.login('owner', pass);
+      await lab.toggle(a, company: true);
+      lab.exit();
+      await prefs.reload();
       final restored = Lab(prefs);
+      expect(restored.session, isNull);
       await restored.login('pilot', pass);
       expect(restored.can('team'), isFalse);
       expect(restored.can('audit'), isTrue);
@@ -91,6 +102,20 @@ void main() {
       expect(prefs.getString('turnsync.lab.v1'), isNot(contains(pass)));
       restored.exit();
       await restored.login('owner', pass);
+      expect(restored.rows('orgs'), hasLength(2));
+      expect(restored.rows('sites'), hasLength(2));
+      expect(restored.rows('roles'), hasLength(2));
+      expect(
+        restored
+            .rows('users')
+            .every(
+              (m) =>
+                  !m.containsKey('hash') &&
+                  !m.containsKey('salt') &&
+                  !m.containsKey('secret'),
+            ),
+        isTrue,
+      );
       await restored.reset();
       expect(restored.empty, isTrue);
       expect(prefs.getString('rosters.v1'), 'demo');

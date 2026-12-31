@@ -50,7 +50,9 @@ service cloud.firestore {
       allow list: if owner();
       allow get: if owner() || active(c);
       match /roles/{id} {
-        allow get: if admin(c) || (active(c) && get(memberPath(c,request.auth.uid)).data.role == id);
+        allow get: if admin(c) || (active(c)
+          && get(memberPath(c,request.auth.uid)).data.role == id
+          && (resource.data.get('site','') == '' || sameSite(c)));
         allow list: if admin(c);
       }
       match /members/{uid} {

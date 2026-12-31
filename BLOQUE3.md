@@ -53,3 +53,21 @@ El servidor registra actor, hora, acción, destino y centro aplicable en cada ca
 2. En GitHub abre la PR #4, entra en Checks y elige security → Firebase emulators. Comprueba el resultado de la última revisión. Puedes hacer lo mismo con debug y documents.
 3. Deja las reglas de producción cerradas. No publiques reglas, no crees propietarios reales y no habilites Blaze. Los emuladores de GitHub no quedan accesibles desde el móvil.
 4. Para pruebas interactivas de administración hará falta un entorno de emulación persistente y una compilación destinada a él, o un despliegue autorizado posterior. No expongas los puertos de los emuladores a Internet.
+
+## Cierre del bloque 3 y pruebas pendientes del servidor real
+
+El canal de GitHub Actions de main y las PR compilan el laboratorio aislado. La distribución de pruebas conserva el paquete, la firma permanente en main y las claves de almacenamiento separadas `turnsync.lab.v1` y `rosters.v1`. No desinstales ni borres los datos al actualizar. La persistencia local no sustituye una copia de seguridad. Las pruebas manuales comunicadas corresponden a la APK 0.1.4301.
+
+**Estado de producción**. Mantener Spark, reglas cerradas y Functions sin desplegar. No ejecutar las instrucciones de configuración real anteriores hasta recibir autorización independiente. La APK de laboratorio no es un cliente de producción. La verificación en emuladores usa cuentas ficticias y no demuestra entrega real de correo ni acceso entre dispositivos.
+
+### Lista de aceptación previa a producción
+
+Realizar primero en un proyecto de pruebas separado, con autorización de infraestructura y costes. Registrar versión, fecha, dispositivo, resultado y evidencia sin credenciales para cada caso.
+
+- [ ] Validar región, IAM de mínimo privilegio, restricciones de la clave pública, App Check, cuotas y protección frente a abuso. Confirmar denegación sin sesión y sin pertenencia, incluso mediante API directa.
+- [ ] Verificar por un canal de confianza el primer propietario, revisar su recuperación y revocación y descartar la autoasignación. La herramienta bootstrap local solo sirve para emuladores.
+- [ ] Comprobar entrega y enlaces de correo en Android, verificación, recuperación, primer acceso, segundo uso, cancelación, renovación y caducidad de 24 horas. Revisar altas duplicadas, identidades ya verificadas y fallos entre Auth y Firestore.
+- [ ] Probar en dos móviles simultáneos con dos empresas y dos centros cada una. Comprobar lectura exclusiva del cuadrante propio, directorio y registro por centro, cambios de rango y denegaciones individuales. Probar un UID con pertenencias independientes.
+- [ ] Revocar usuario, administrador y empresa con sesiones abiertas. Verificar los tiempos de invalidación del token y la reconexión tras pérdida de red. Confirmar que no reaparecen datos de otra sesión ni se pierden cuadrantes al reactivar.
+- [ ] Revisar integridad y acceso al registro de operaciones, retención, recuperación de copias, reversión de reglas y procedimientos de incidencias. No almacenar claves privadas ni contraseñas en registros.
+- [ ] Verificar la actualización física de la APK final sobre 0.1.4301 sin borrar datos. Antes de habilitar un cliente conectado, validar su separación del laboratorio y de la demo, incluyendo almacenamiento, copias Android y ausencia de migración automática.

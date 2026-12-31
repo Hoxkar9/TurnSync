@@ -232,28 +232,42 @@ class _CredentialsState extends State<_Credentials> {
   }
 }
 
-Widget _live<T>(Stream<T> stream, Widget Function(T) render) =>
-    StreamBuilder<T>(
-      stream: stream,
-      builder: (context, state) {
-        if (state.hasError) {
-          return Text(
-            context.tr(
-              'Acceso bloqueado o servicio sin configurar.',
-              'Access blocked or service not configured.',
-            ),
-          );
-        }
-        if (state.connectionState != ConnectionState.active || !state.hasData) {
-          return const LinearProgressIndicator();
-        }
-        return render(state.data as T);
-      },
-    );
+Widget _live<T>(
+  Stream<T> stream,
+  Widget Function(T) render, {
+  Widget Function()? onDenied,
+}) => StreamBuilder<T>(
+  stream: stream,
+  builder: (context, state) {
+    if (state.hasError) {
+      final error = state.error;
+      if (onDenied != null &&
+          error is FirebaseException &&
+          error.code == 'permission-denied') {
+        return onDenied();
+      }
+      return Text(
+        context.tr(
+          'Acceso bloqueado o servicio sin configurar.',
+          'Access blocked or service not configured.',
+        ),
+      );
+    }
+    if (state.connectionState != ConnectionState.active || !state.hasData) {
+      return const LinearProgressIndicator();
+    }
+    return render(state.data as T);
+  },
+);
 bool _confirmed(SnapshotMetadata m) => !m.isFromCache && !m.hasPendingWrites;
-Widget _document(_Ref ref, Widget Function(_Doc) render) => _live(
+Widget _document(
+  _Ref ref,
+  Widget Function(_Doc) render, {
+  Widget Function()? onDenied,
+}) => _live(
   ref.snapshots(includeMetadataChanges: true),
   (d) => _confirmed(d.metadata) ? render(d) : const LinearProgressIndicator(),
+  onDenied: onDenied,
 );
 Widget _list(
   Query<_Data> query,
@@ -381,6 +395,8 @@ class _Worker extends StatelessWidget {
         : _document(
             org.collection('roles').doc(member['role']),
             (d) => details(d.data()),
+            // A role moved to a different site no longer contributes any rights.
+            onDenied: () => details(null),
           );
   }
 }
