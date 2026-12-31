@@ -1,3 +1,4 @@
+import 'exchange_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +28,8 @@ class _LabPageState extends State<LabPage> {
   String get start =>
       t('Crear administrador inicial', 'Create first administrator');
   String label(String key) => switch (key) {
+    'swap' => t('Solicitar cambios', 'Request swaps'),
+    'validate' => t('Validar cambios del centro', 'Review site swaps'),
     'team' => t('Directorio', 'Directory'),
     'roster' => t('Mi cuadrante', 'My schedule'),
     'import' => t('Vista privada de PDF', 'Private PDF preview'),
@@ -428,6 +431,13 @@ class _LabPageState extends State<LabPage> {
         ),
     ],
   );
+  Widget swaps(String org) =>
+      button(t('Cambios de turno', 'Shift swaps'), Icons.swap_horiz, () async {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => ExchangePage(lab, org)),
+        );
+      });
   Widget organization(RecordData o) {
     final String id = o['id'];
     final users = lab.rows('users').where((u) => u['org'] == id).toList();
@@ -463,6 +473,7 @@ class _LabPageState extends State<LabPage> {
           for (final m in users.where((u) => u['admin'] == true)) person(m),
         ],
         if (o['active']) ...[
+          swaps(id),
           button(
             t('Crear centro', 'Create site'),
             Icons.add_business,
@@ -497,18 +508,7 @@ class _LabPageState extends State<LabPage> {
           Icons.picture_as_pdf,
           () => openPrivate(context),
         ),
-      if (lab.can('roster'))
-        ExpansionTile(
-          title: Text(label('roster')),
-          children: [
-            Text(
-              t(
-                'Sin turnos publicados en este entorno. Usa la demo para probar el calendario.',
-                'No published shifts here. Open the demo to test the calendar.',
-              ),
-            ),
-          ],
-        ),
+      if (lab.can('roster') || lab.can('validate')) swaps(org['id']),
       if (!Lab.permissions.any(lab.can))
         Text(t('Sin permisos asignados', 'No permissions assigned')),
     ];

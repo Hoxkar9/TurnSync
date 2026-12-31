@@ -322,6 +322,11 @@ class Exchange {
     return out..sort();
   }
 
+  String offeredSite(String id, String give, String take, String desired) {
+    _proposal(id, give, take, desired);
+    return _read(id, take)['site'];
+  }
+
   void send(
     String give,
     String take,

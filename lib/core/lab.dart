@@ -374,6 +374,13 @@ class Lab {
     _log('assign', m);
   });
 
+  String siteLabel(String org, String id) {
+    _require(_manages(org) || _me['org'] == org);
+    final site = _row('sites', id);
+    _require(site['org'] == org);
+    return site['name'];
+  }
+
   Exchange exchange(String org) {
     _require(
       _row('orgs', org)['active'] == true &&
