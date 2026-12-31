@@ -63,3 +63,5 @@ El APK queda en `build/app/outputs/flutter-apk/app-debug.apk`. Para desarrollo c
 El identificador móvil provisional es `app.turnsync.mobile`. Revísalo antes de registrar servicios o distribuir la aplicación.
 
 [Laboratorio interactivo aislado para Android](docs/laboratorio.md)
+
+[Guía del bloque 4 · Cambios de turno en Android](docs/bloque-4.md)

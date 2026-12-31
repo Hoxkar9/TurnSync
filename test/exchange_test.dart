@@ -220,4 +220,28 @@ void main() {
       throwsA(isA<StateError>().having((e) => e.message, 'reason', 'hours')),
     );
   });
+  test(
+    'cross-month L exchange requires both published months and explicit opt-in',
+    () async {
+      await s.publish();
+      const from = '2028-05-31', to = '2028-06-05';
+      await expectLater(s.offer(day: from, take: to), throwsStateError);
+      await s.act('manager', 'draft', {'day': to});
+      await s.act('manager', 'publish', {'month': '2028-06'});
+      await expectLater(
+        s.offer(day: from, take: to),
+        throwsA(isA<StateError>().having((e) => e.message, 'reason', 'month')),
+      );
+      await s.act('manager', 'policy', {'crossMonth': true, 'automatic': true});
+      await s.offer(day: from, take: to);
+      await s.reply('b', 'accept');
+      expect(s.code('a', day: from), 'L');
+      expect(s.asUser('a').calendar('a', '2028-06')[to]['code'], 'T');
+      await s.reply('a', 'undo');
+      final reversal = s.asUser('b').records.first['id'];
+      await s.reply('b', 'accept', reversal);
+      expect(s.code('a', day: from), 'M');
+      expect(s.asUser('a').calendar('a', '2028-06')[to]['code'], 'L');
+    },
+  );
 }
