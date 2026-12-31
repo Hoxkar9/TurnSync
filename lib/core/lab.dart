@@ -107,7 +107,8 @@ class Lab {
       if (!owner && !self) {
         if (item['org'] != m['org']) continue;
         if (!admin) {
-          if (table != 'orgs' && item['site'] != m['site']) continue;
+          final scope = table == 'sites' ? item['id'] : item['site'];
+          if (table != 'orgs' && scope != m['site']) continue;
           if (table == 'users' && (!can('team') || item['active'] != true)) {
             continue;
           }
