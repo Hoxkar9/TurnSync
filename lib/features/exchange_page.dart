@@ -766,7 +766,6 @@ class _ExchangePageState extends State<ExchangePage> {
                           ],
                         ),
                         const Divider(),
-                        if (busy) const LinearProgressIndicator(),
                         if (tab == 'calendar') ...calendar() else ...list(),
                       ],
                     ),
