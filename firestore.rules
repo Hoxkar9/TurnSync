@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && (!exists(/databases/$(database)/documents/sessions/$(request.auth.uid)) ||
+          request.auth.token.auth_time > get(/databases/$(database)/documents/sessions/$(request.auth.uid)).data.after);
+    }
+    function owner() {
+      return verified() && exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+        && get(/databases/$(database)/documents/owners/$(request.auth.uid)).data.active == true;
+    }
+    function enabled(c) {
+      return get(/databases/$(database)/documents/companies/$(c)).data.active == true;
+    }
+    function memberPath(c, uid) {
+      return /databases/$(database)/documents/companies/$(c)/members/$(uid);
+    }
+    function active(c) {
+      return verified() && enabled(c) && exists(memberPath(c,request.auth.uid))
+        && get(memberPath(c,request.auth.uid)).data.active == true;
+    }
+    function admin(c) {
+      return active(c) && get(memberPath(c,request.auth.uid)).data.admin == true;
+    }
+    function rolePath(c, id) {
+      return /databases/$(database)/documents/companies/$(c)/roles/$(id);
+    }
+    function inherited(c,m,permission) {
+      let role = get(rolePath(c,m.role)).data;
+      return (role.get('site','') == '' || role.site == m.site) && permission in role.permissions;
+    }
+    function allowed(c, permission) {
+      let m = get(memberPath(c,request.auth.uid)).data;
+      return active(c) && (m.admin || (!(permission in m.deny) &&
+        (permission in m.allow || (m.role != '' && inherited(c,m,permission)))));
+    }
+    function sameSite(c) {
+      let m = get(memberPath(c,request.auth.uid)).data;
+      return m.admin || resource.data.site == m.site;
+    }
+    match /pending/{uid} {
+      allow get: if verified() && uid==request.auth.uid;
+    }
+    match /owners/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+    }
+    match /companies/{c} {
+      allow list: if owner();
+      allow get: if owner() || active(c);
+      match /roles/{id} {
+        allow get: if admin(c) || (active(c)
+          && get(memberPath(c,request.auth.uid)).data.role == id
+          && (resource.data.get('site','') == '' || sameSite(c)));
+        allow list: if admin(c);
+      }
+      match /members/{uid} {
+        allow get: if verified() && ((request.auth.uid==uid && active(c)) || admin(c) || (owner() && resource.data.admin));
+        allow list: if admin(c) || (owner() && resource.data.admin);
+      }
+      match /directory/{uid} {
+        allow read: if verified() && allowed(c,'team') && sameSite(c);
+      }
+      match /audit/{event} {
+        allow read: if verified() && allowed(c,'audit') && sameSite(c);
+      }
+      match /rosters/{uid} {
+        allow get: if verified() && uid==request.auth.uid && allowed(c,'roster');
+      }
+    }
+    match /users/{uid}/access/{c} {
+      allow read: if verified() && request.auth.uid==uid;
+    }
+  }
+}

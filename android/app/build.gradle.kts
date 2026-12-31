@@ -1,11 +1,15 @@
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
+    if (System.getenv("TURNSYNC_LAB") == "true") {
+        sourceSets.getByName("debug").manifest.srcFile("src/lab/AndroidManifest.xml")
+    }
     namespace = "app.turnsync.mobile"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

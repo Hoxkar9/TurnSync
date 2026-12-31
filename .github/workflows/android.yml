@@ -7,6 +7,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Both the PR and the signed main artifact must run the same offline lab.
+env:
+  TURNSYNC_LAB: 'true'
 jobs:
   debug:
     env:
@@ -34,7 +37,7 @@ jobs:
       - name: Flutter test
         run: |
           set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee tests.log || { head -55 tests.log | while read -r line; do echo "::error::$line"; done; exit 1; }
+          flutter test --reporter expanded 2>&1 | tee tests.log || { grep -E -A8 "Error:|Expected:|Exception|\[E\]|type .+ is not|failed|thrown|test/lab_test" tests.log | tail -35 | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
         run: |
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
@@ -45,7 +48,14 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          flutter build apk --debug --build-number="$CODE" --build-name="$VERSION" 2>&1 | tee build.log || { grep -E "e: |error:|^> |failed" build.log | head -15 | while read -r line; do echo "::error::$line"; done; exit 1; }
+          flutter build apk --debug --dart-define=TURNSYNC_LAB="$TURNSYNC_LAB" --build-number="$CODE" --build-name="$VERSION" 2>&1 | tee build.log || { grep -E "e: |error:|^> |failed" build.log | head -15 | while read -r line; do echo "::error::$line"; done; exit 1; }
+      - name: Verify offline lab isolation
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          aapt dump permissions "$apk" > permissions.txt
+          aapt dump xmltree "$apk" AndroidManifest.xml > manifest.txt
+          if grep -F 'android.permission.INTERNET' permissions.txt || grep -F 'FirebaseInitProvider' manifest.txt; then exit 1; fi
       - name: Check two consecutive versions with an ephemeral key
         if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
         run: |
@@ -59,7 +69,7 @@ jobs:
           export TURNSYNC_TEST_KEYSTORE=$(base64 -w0 "$temp/test.p12")
           bash scripts/sign-test-apk.sh "$CODE" "$VERSION" "$temp/first.apk"
           next=$((CODE + 1))
-          flutter build apk --debug --build-number="$next" --build-name="0.1.$next"
+          flutter build apk --debug --dart-define=TURNSYNC_LAB="$TURNSYNC_LAB" --build-number="$next" --build-name="0.1.$next"
           bash scripts/sign-test-apk.sh "$next" "0.1.$next" "$temp/second.apk"
           for file in first second; do
             apksigner verify --print-certs "$temp/$file.apk" | grep 'certificate SHA-256 digest:' > "$temp/$file.sha"
@@ -99,7 +109,7 @@ jobs:
           cache: true
       - run: |
           flutter pub get
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=TURNSYNC_LAB="$TURNSYNC_LAB"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -107,7 +117,7 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          script: cd android && ./gradlew connectedDebugAndroidTest --max-workers=2
+          script: bash scripts/test-android-app.sh
       - name: Verify individual test results
         if: always()
         run: |
@@ -124,3 +134,30 @@ jobs:
           print('::notice::',sorted(passed))
           assert {'csv','xls','xlsx','pdf','scanned','png','jpg','monthly','annual','february'} <= passed
           PY
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - run: npm ci --prefix functions && npm ci --prefix security
+      - name: Firebase emulators
+        env:
+          GCLOUD_PROJECT: demo-turnsync
+          GOOGLE_CLOUD_PROJECT: demo-turnsync
+          METADATA_SERVER_DETECTION: none
+        run: |
+          set -o pipefail
+          timeout -k 10s 300s npx --yes firebase-tools@16.0.1 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test" 2>&1 | tee security.log || {
+            grep -viE "token|key=|oobCode|password=|^$" security.log | tail -9 | cut -c1-220 | while read -r line; do echo "::warning::$line"; done || true
+            grep -Ei 'not ok|^  error:|actual:|expected:|access.test.mjs:[0-9]|^Error:|^  code:|fetch failed' security.log | grep -viE "key=|oobCode|password=" | head -10 | cut -c1-240 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }

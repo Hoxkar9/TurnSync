@@ -1,4 +1,6 @@
 # TurnSync
+[Configuración y pruebas del bloque 3 · Firebase y acceso multiempresa](BLOQUE3.md)
+
 
 [Bloque 2 · Mi cuadrante e importación](docs/bloque-2.md)
 
@@ -46,7 +48,7 @@ flutter doctor -v
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug
+TURNSYNC_LAB=true flutter build apk --debug --dart-define=TURNSYNC_LAB=true
 ```
 
 El APK queda en `build/app/outputs/flutter-apk/app-debug.apk`. Para desarrollo conecta un Android con depuración USB o inicia un emulador y usa `flutter run`. Para web usa `flutter run -d chrome`. iOS y macOS requieren macOS y Xcode. Windows requiere Visual Studio con desarrollo de escritorio C++.
@@ -59,3 +61,5 @@ El APK queda en `build/app/outputs/flutter-apk/app-debug.apk`. Para desarrollo c
 - `lib/features` contiene acceso y menú. Las pruebas cubren navegación, idiomas y aislamiento de permisos.
 
 El identificador móvil provisional es `app.turnsync.mobile`. Revísalo antes de registrar servicios o distribuir la aplicación.
+
+[Laboratorio interactivo aislado para Android](docs/laboratorio.md)
