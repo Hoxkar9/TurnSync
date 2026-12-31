@@ -37,7 +37,7 @@ jobs:
       - name: Flutter test
         run: |
           set -o pipefail
-          flutter test test/exchange_test.dart test/lab_exchange_test.dart --reporter expanded 2>&1 | tee exchange.log || { grep -A7 '\[E\]' exchange.log | head -10 | while read -r line; do echo "::error::$line"; done; exit 1; }
+          flutter test test/exchange_test.dart test/lab_exchange_test.dart test/exchange_ui_test.dart --reporter expanded 2>&1 | tee exchange.log || { grep -A7 '\[E\]' exchange.log | head -10 | while read -r line; do echo "::error::$line"; done; exit 1; }
           flutter test --reporter expanded 2>&1 | tee tests.log || { grep -E -A8 "Error:|Expected:|Exception|\[E\]|type .+ is not|failed|thrown|test/lab_test" tests.log | tail -35 | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
         run: |

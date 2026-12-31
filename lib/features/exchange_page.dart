@@ -304,6 +304,7 @@ class _ExchangePageState extends State<ExchangePage> {
     var desired = 'T';
     final selected = <String>{};
     List<String>? matches;
+    final locations = <String, String>{};
     String? warning;
     final result = await showDialog<TradeData>(
       context: context,
@@ -381,9 +382,13 @@ class _ExchangePageState extends State<ExchangePage> {
                     onPressed: () => refresh(() {
                       clear();
                       try {
-                        matches = widget.lab
-                            .exchange(widget.org)
-                            .search(day, take, desired);
+                        final current = widget.lab.exchange(widget.org);
+                        matches = current.search(day, take, desired);
+                        for (final id in matches!) {
+                          locations[id] = site(
+                            current.offeredSite(id, day, take, desired),
+                          );
+                        }
                       } catch (e) {
                         warning = error(e);
                       }
@@ -403,9 +408,7 @@ class _ExchangePageState extends State<ExchangePage> {
                       contentPadding: EdgeInsets.zero,
                       value: selected.contains(id),
                       title: Text(id),
-                      subtitle: Text(
-                        site(book.offeredSite(id, day, take, desired)),
-                      ),
+                      subtitle: Text(locations[id]!),
                       onChanged: (v) => refresh(() {
                         if (v == true) {
                           selected.add(id);
@@ -453,6 +456,7 @@ class _ExchangePageState extends State<ExchangePage> {
     final members = book.admin ? book.employees : [book.actor];
     if (members.isEmpty) {
       return [
+        if (book.admin) button(label('rules'), settings),
         Text(
           t(
             'Activa al menos dos trabajadores para probar intercambios.',
@@ -467,6 +471,11 @@ class _ExchangePageState extends State<ExchangePage> {
         : <String, dynamic>{};
     return [
       period(),
+      if (!book.admin)
+        Text(
+          "${t('Mi cuadrante', 'My schedule')} · ${book.category(id)}",
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
       if (book.admin) ...[
         button(label('rules'), settings),
         DropdownButton<String>(
@@ -522,6 +531,9 @@ class _ExchangePageState extends State<ExchangePage> {
       if (!published && !book.admin)
         Text(t('Sin cuadrante definitivo.', 'No final schedule.')),
       if (published) ...[
+        Text(
+          "${t('Horas del mes', 'Monthly hours')} · ${(book.scheduledMinutes(id, keyMonth, original: original) / 60).toStringAsFixed(1)} h",
+        ),
         SwitchListTile(
           title: Text(t('Ver original', 'View original')),
           value: original,

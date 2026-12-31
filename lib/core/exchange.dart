@@ -83,9 +83,18 @@ class Exchange {
       actor != r['to'] &&
       (admin ||
           (_people[r['from']]['site'] == _people[actor]['site'] &&
-              _people[r['to']]['site'] == _people[actor]['site']));
+              _people[r['to']]['site'] == _people[actor]['site'] &&
+              r['before'][r['from']][r['give']]['site'] ==
+                  _people[actor]['site'] &&
+              r['before'][r['to']][r['take']]['site'] ==
+                  _people[actor]['site']));
   String _id() => '${_state['seq'] = (_state['seq'] ?? 0) + 1}';
-  String category(String id) => _categories[id] ?? 'A';
+  String category(String id) {
+    _check(admin || id == actor);
+    return _category(id);
+  }
+
+  String _category(String id) => _categories[id] ?? 'A';
   List<String> get employees {
     _check(admin);
     return _people.keys
@@ -224,6 +233,21 @@ class Exchange {
       _months[month]?[original ? 'original' : 'plan']?[id] ??
           <String, dynamic>{},
     );
+  }
+
+  int scheduledMinutes(String id, String month, {bool original = false}) {
+    final days = calendar(id, month, original: original);
+    var total = 0;
+    for (final entry in days.entries) {
+      final h = shifts[entry.value['code']];
+      if (h != null) {
+        total += _start(
+          entry.key,
+          h.$2,
+        ).difference(_start(entry.key, h.$1)).inMinutes;
+      }
+    }
+    return total;
   }
 
   TradeData _read(String id, String day) {
@@ -391,7 +415,7 @@ class Exchange {
     final p = policy;
     _check(a != b && _worker(a) && _worker(b));
     _check(p['crossSite'] || _people[a]['site'] == _people[b]['site'], 'site');
-    final ca = category(a), cb = category(b);
+    final ca = _category(a), cb = _category(b);
     final pairs = p['categories'].split(',');
     _check(
       ca == cb || pairs.contains('$ca/$cb') || pairs.contains('$cb/$ca'),
