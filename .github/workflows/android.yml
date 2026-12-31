@@ -143,6 +143,6 @@ jobs:
         run: |
           set -o pipefail
           timeout -k 10s 150s npx --yes firebase-tools@14.22.0 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test" 2>&1 | tee security.log || {
-            tail -90 security.log | grep -viE "token|key=|oobCode|password=" | cut -c1-300 | while read -r line; do echo "::error::$line"; done
+            grep -Ei 'not ok|^  error:|actual:|expected:|access.test.mjs:[0-9]|^Error:|^  code:|fetch failed' security.log | grep -viE "key=|oobCode|password=" | head -10 | cut -c1-240 | while read -r line; do echo "::error::$line"; done
             exit 1
           }
