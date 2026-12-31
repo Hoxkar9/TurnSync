@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'exchange.dart';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +14,14 @@ class Lab {
     _data = jsonDecode(_prefs.getString(_key) ?? '{}') as RecordData;
   }
   static const _key = 'turnsync.lab.v1';
-  static const permissions = ['team', 'audit', 'import', 'roster'];
+  static const permissions = [
+    'team',
+    'audit',
+    'import',
+    'roster',
+    'swap',
+    'validate',
+  ];
   final SharedPreferences _prefs;
   final DateTime Function() _now;
   late RecordData _data;
@@ -364,5 +372,62 @@ class Lab {
     _checkRole(m['org'], m['site'], role);
     m['role'] = role;
     _log('assign', m);
+  });
+
+  String siteLabel(String org, String id) {
+    _require(_manages(org) || _me['org'] == org);
+    final site = _row('sites', id);
+    _require(site['org'] == org);
+    return site['name'];
+  }
+
+  Exchange exchange(String org) {
+    _require(
+      _row('orgs', org)['active'] == true &&
+          (_manages(org) || _me['org'] == org),
+    );
+    final people = <String, dynamic>{};
+    for (final m in _table('users').values) {
+      if (m['org'] != org && !(owner && m['id'] == _session)) continue;
+      final manager = m['owner'] == true || m['admin'] == true;
+      final r = manager ? null : _row('roles', m['role']);
+      people[m['id']] = {
+        'org': org,
+        'site': m['site'],
+        'admin': manager,
+        'active': m['active'],
+        'rights': r != null && r['org'] == org && r['site'] == m['site']
+            ? r['rights']
+            : [],
+      };
+    }
+    return Exchange(
+      company: org,
+      actor: _session!,
+      people: people,
+      now: _now(),
+      state: _data['exchanges']?[org] ?? <String, dynamic>{},
+    );
+  }
+
+  Future<void> trade(String org, ExchangeCommand command) =>
+      command.submit(_LabTransactions(this), org);
+}
+
+class _LabTransactions implements ExchangeStore {
+  final Lab lab;
+  _LabTransactions(this.lab);
+  @override
+  Future<void> transaction(
+    String company,
+    TradeData Function(Exchange current) reduce,
+  ) => lab._edit(() async {
+    lab._require(
+      lab._prefs.getString(Lab._key) == jsonEncode(lab._data),
+      'stale',
+    );
+    final current = lab.exchange(company);
+    final next = reduce(current);
+    (lab._data['exchanges'] ??= <String, dynamic>{})[company] = next;
   });
 }

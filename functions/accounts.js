@@ -190,8 +190,10 @@ async function activate(actor, data) {
 function rights(values) {
   check(
     Array.isArray(values) &&
-      values.length <= 4 &&
-      values.every((v) => ["audit", "team", "roster", "import"].includes(v)),
+      values.length <= 6 &&
+      values.every((v) =>
+        ["audit", "team", "roster", "import", "swap", "validate"].includes(v),
+      ),
     "invalid-argument",
   );
   return [...new Set(values)];

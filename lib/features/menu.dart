@@ -1,3 +1,5 @@
+import '../core/lab.dart';
+import 'lab_page.dart';
 import '../core/roster.dart';
 import 'calendar.dart';
 import 'imports.dart';
@@ -155,7 +157,24 @@ class SectionPage extends StatelessWidget {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 16),
-                  Text(context.placeholder, textAlign: TextAlign.center),
+                  if (offlineLab && section == Section.swaps) ...[
+                    Text(
+                      context.tr(
+                        'Abre tu perfil del laboratorio para intercambiar jornadas definitivas. Los datos de la demo se mantienen separados.',
+                        'Open your lab profile to swap published shifts. Demo data stays separate.',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LabPage()),
+                      ),
+                      child: Text(context.tr('Laboratorio local', 'Local lab')),
+                    ),
+                  ] else
+                    Text(context.placeholder, textAlign: TextAlign.center),
                 ],
               ),
             ),

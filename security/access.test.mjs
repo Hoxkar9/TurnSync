@@ -410,3 +410,72 @@ test("callable boundary rejects unauthenticated, stale and suspended requests", 
   await auth.updateUser(uid, { disabled: true });
   await assert.rejects(api.provision.run(request), { code: "unauthenticated" });
 });
+
+test("exchange store rejects stale and concurrent updates; both rosters and audit commit together", async () => {
+  const { commitExchange } = require("./exchange-store");
+  const tenant = "exchangeDemo",
+    base = "companies/" + tenant;
+  const store = db.doc(base);
+  await store.set({ name: "Trial", active: true });
+  await db.doc(base + "/exchangePolicy/current").set({ rest: 12 });
+  for (const uid of ["lead", "one", "two"]) {
+    await db
+      .doc(base + "/members/" + uid)
+      .set({
+        active: true,
+        activation: false,
+        site: "Central",
+        admin: uid === "lead",
+        allow: ["swap", "roster"],
+        deny: [],
+      });
+    await db
+      .doc(base + "/rosters/" + uid)
+      .set({
+        published: true,
+        revision: 1,
+        days: { "2028-05-01": uid === "one" ? "M" : "T" },
+      });
+  }
+  const original = {
+    state: "review",
+    from: "one",
+    to: "two",
+    revisions: [1, 1],
+    expires: Date.now() + 60000,
+  };
+  const requestId = "pending";
+  const request = db.doc(base + "/exchanges/" + requestId);
+  await request.set(original);
+  const args = { actor: "lead", company: tenant, requestId };
+  const reduce = ({ plans }) => [plans[1], plans[0]];
+  await assertFails(
+    updateDoc(doc(user("lead"), request.path), { state: "approved" }),
+  );
+  await assertFails(getDoc(doc(user("one"), request.path)));
+  await assert.rejects(commitExchange({ ...args, actor: "foreign" }, reduce));
+  await assert.rejects(commitExchange({ ...args, actor: "one" }, reduce));
+  await assert.rejects(
+    commitExchange(args, () => {
+      throw Error("invalid rest");
+    }),
+  );
+  assert.equal((await db.doc(base + "/rosters/one").get()).get("revision"), 1);
+  await db.doc(base + "/exchanges/stale").set(original);
+  const attempts = await Promise.allSettled([
+    commitExchange(args, reduce),
+    commitExchange(args, reduce),
+  ]);
+  assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
+  await assert.rejects(commitExchange({ ...args, requestId: "stale" }, reduce));
+  assert.equal(
+    (await db.doc(base + "/rosters/one").get()).get("days")["2028-05-01"],
+    "T",
+  );
+  assert.equal(
+    (await db.doc(base + "/rosters/two").get()).get("days")["2028-05-01"],
+    "M",
+  );
+  assert.equal((await store.collection("exchangeAudit").get()).size, 1);
+  assert.equal((await store.collection("exchangeNotices").get()).size, 2);
+});
