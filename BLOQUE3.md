@@ -10,9 +10,9 @@ Instala el APK firmado encima del anterior. «Abrir demo local» conserva los pe
 
 1. Mantén Spark y las reglas de denegación total mientras revisas esta PR. La aplicación incluye solo la configuración pública de cliente de Firebase. Restringe la clave de cliente a las API de Firebase necesarias y comprueba la política de contraseñas y las cuotas de correo en la consola. Nunca incluyas una cuenta de servicio en la aplicación.
 2. Para probar los paneles después de aprobar las reglas, en Authentication crea tu usuario con contraseña única. Verifica el correo desde la app. Copia el UID de la consola. En Firestore (default), desde la consola administrativa crea la colección `owners`, documento con ese UID exacto y campo **booleano** `active` en true. No uses el correo como ID. Nadie puede crear propietarios desde el móvil mediante la app.
-3. Tras la revisión, sustituye las reglas completas de Firestore en la consola por [firestore.rules](firestore.rules) y publica. No uses el modo de prueba. Vuelve a entrar. Comprueba con otra identidad sin asignación que no ve empresas. Para revocar el panel establece active en false. Las reglas no se despliegan con el APK ni desde GitHub Actions.
+3. Tras la revisión, sustituye las reglas completas de Firestore en la consola por [firestore.rules](firestore.rules) y publica. No uses el modo de prueba. Vuelve a entrar. Comprueba con otra identidad sin asignación que no ve empresas. Para revocar el panel establece active en false. El panel requiere también el servidor para realizar cambios. Las reglas no se despliegan con el APK ni desde GitHub Actions.
 4. **Antes de habilitar altas** hay que autorizar el servidor. El código de functions usa Cloud Functions de segunda generación en europe-southwest1. Su despliegue requiere Blaze. En Spark se prueba con emuladores. Usar un servidor propio requeriría adaptar las llamadas y validar allí los tokens. No actives facturación ni subas claves al repositorio para probar el APK.
-5. Con el servidor habilitado, crea una empresa en el panel y añade un administrador. Este añade trabajadores, crea rangos y ajusta cada permiso mediante Heredar, Permitir o Denegar. La denegación individual prevalece. Suspender una empresa bloquea el acceso a sus datos de trabajo. Suspender una pertenencia afecta solo a esa empresa. Los nombres de las empresas asignadas siguen visibles en el selector personal.
+5. Con el servidor habilitado, crea una empresa en el panel y añade un administrador. Este añade trabajadores, crea rangos y ajusta cada permiso mediante Heredar, Permitir o Denegar. La denegación individual prevalece. Suspender una empresa bloquea el acceso a sus datos de trabajo. Suspender una pertenencia afecta solo a esa empresa. Suspender una pertenencia también retira la empresa del selector.
 
 ## Primer acceso
 
@@ -38,3 +38,18 @@ flutter test
 ```
 
 Las pruebas usan Auth y Firestore locales, ejecutan los manejadores de funciones en Node y comprueban las reglas con identidades simuladas. No prueban el envío real de correo, el transporte HTTPS de producción ni la instalación física.
+
+## Prueba del servidor sin facturación
+
+El flujo de GitHub Actions arranca también el emulador de Functions. El proyecto ficticio demo-turnsync se destruye al acabar. La prueba HTTP comprueba el rechazo de una llamada anónima y la creación autenticada de una empresa con su registro de auditoría. El resto combina pruebas de los manejadores, Auth y reglas Firestore. No se envían correos reales.
+
+En una sesión local de los tres emuladores, el operador puede inicializar una única cuenta de propietario. Primero debe existir en Auth del emulador, con correo verificado, sin invitación pendiente. Desde una terminal con las variables de los emuladores configuradas, usa `node functions/bootstrap.js UID CORREO` sustituyendo ambos argumentos por los de esa identidad ficticia. La herramienta exige servidores locales, coteja ambos datos y registra el alta una sola vez. No existe una ruta pública de inicialización. En el panel, el propietario crea la empresa y usa «Añadir administrador» para la primera invitación. Los administradores solamente gestionan trabajadores de su empresa.
+
+El servidor registra actor, hora, acción, destino y centro aplicable en cada cambio administrativo. Firestore rechaza las escrituras directas desde la aplicación. El registro del administrador muestra las últimas 50 operaciones. El directorio y registro de trabajadores con permiso se limitan a su propio centro. Los rangos con centro vacío se pueden asignar a toda la empresa. Los demás exigen coincidencia del centro. Cambiar el centro de un rango retira sus permisos heredados fuera del centro. Los permisos individuales son independientes. Invalidar una invitación anula su código y permite renovarlo. Suspender una cuenta retira su acceso y entrada de directorio solo en esa empresa.
+
+### Desde Android mientras se mantiene Spark
+
+1. Conserva la APK 0.1.3001 para seguir probando la demo. Esa compilación es anterior al nuevo servidor.
+2. En GitHub abre la PR #4, entra en Checks y elige security → Firebase emulators. Comprueba el resultado de la última revisión. Puedes hacer lo mismo con debug y documents.
+3. Deja las reglas de producción cerradas. No publiques reglas, no crees propietarios reales y no habilites Blaze. Los emuladores de GitHub no quedan accesibles desde el móvil.
+4. Para pruebas interactivas de administración hará falta un entorno de emulación persistente y una compilación destinada a él, o un despliegue autorizado posterior. No expongas los puertos de los emuladores a Internet.

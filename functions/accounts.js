@@ -26,11 +26,12 @@ function company(data) {
   check(/^[A-Za-z0-9]{20}$/.test(data.company), "invalid-argument");
   return getFirestore().collection("companies").doc(data.company);
 }
-function audit(tx, org, actor, action, target) {
+function audit(tx, org, actor, action, target, site = "") {
   tx.create(org.collection("audit").doc(), {
     actor,
     action,
     target,
+    site,
     at: FieldValue.serverTimestamp(),
   });
 }
@@ -97,7 +98,10 @@ async function provision(actor, data) {
         tx.create(pending, { company: org.id, email });
         tx.create(db.doc("challenges/" + uid), challenge(password));
       } else {
-        tx.create(org.collection("directory").doc(uid), { name: profile.name });
+        tx.create(org.collection("directory").doc(uid), {
+          name: profile.name,
+          site: profile.site,
+        });
       }
       tx.create(member, {
         ...profile,
@@ -106,7 +110,14 @@ async function provision(actor, data) {
         active: !created,
       });
       if (!created) tx.create(link, { name });
-      audit(tx, org, actor, admin ? "admin.create" : "worker.create", uid);
+      audit(
+        tx,
+        org,
+        actor,
+        admin ? "admin.create" : "worker.create",
+        uid,
+        profile.site,
+      );
     });
   } catch (e) {
     if (created && !(await pending.get()).exists) await auth.deleteUser(uid);
@@ -129,7 +140,7 @@ async function renew(actor, data) {
     await authorize(tx, org, actor, member.get("admin"));
     check((await tx.get(db.doc("pending/" + uid))).get("company") === org.id);
     tx.set(db.doc("challenges/" + uid), challenge(temporary));
-    audit(tx, org, actor, "invite.renew", uid);
+    audit(tx, org, actor, "invite.renew", uid, member.get("site"));
   });
   return { temporary };
 }
@@ -162,13 +173,16 @@ async function activate(actor, data) {
       name: companyDoc.get("name"),
     });
     tx.update(member, { activation: false, active: true });
-    tx.create(org.collection("directory").doc(actor), { name: m.get("name") });
+    tx.create(org.collection("directory").doc(actor), {
+      name: m.get("name"),
+      site: m.get("site"),
+    });
     tx.set(db.doc("sessions/" + actor), {
       after: Math.floor(Date.now() / 1000),
     });
     tx.delete(secret);
     tx.delete(pending);
-    audit(tx, org, actor, "activated", actor);
+    audit(tx, org, actor, "activated", actor, m.get("site"));
   });
   return { ok: true };
 }
@@ -190,7 +204,8 @@ async function manage(actor, data) {
     data.action === "create" ? db.collection("companies").doc() : company(data);
   const { action, active } = data;
   await db.runTransaction(async (tx) => {
-    let target = org.id;
+    let target = org.id,
+      site = "";
     if (action === "create" || action === "company") {
       check((await tx.get(db.doc("owners/" + actor))).get("active") === true);
       if (action === "create")
@@ -206,10 +221,11 @@ async function manage(actor, data) {
         "invalid-argument",
       );
       target = data.id;
+      site = data.site === "" ? "" : text(data.site);
       tx.set(org.collection("roles").doc(target), {
         name: text(data.name),
         permissions: rights(data.permissions),
-        site: data.site === "" ? "" : text(data.site),
+        site,
       });
     } else {
       target = text(data.uid);
@@ -217,6 +233,7 @@ async function manage(actor, data) {
       const ref = org.collection("members").doc(target);
       const m = (await tx.get(ref)).data();
       check(m && typeof m.admin === "boolean");
+      site = m.site;
       const orgName = await authorize(tx, org, actor, m.admin);
       if (action === "cancel") {
         const pending = db.doc("pending/" + target);
@@ -231,7 +248,7 @@ async function manage(actor, data) {
         const entry = org.collection("directory").doc(target);
         if (active) {
           tx.set(link, { name: orgName });
-          tx.set(entry, { name: m.name });
+          tx.set(entry, { name: m.name, site });
         } else {
           tx.delete(link);
           tx.delete(entry);
@@ -262,6 +279,7 @@ async function manage(actor, data) {
         ? action + (active ? ".enable" : ".disable")
         : action,
       target,
+      site,
     );
   });
   return { company: org.id };

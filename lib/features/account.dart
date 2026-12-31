@@ -339,6 +339,7 @@ class _Worker extends StatelessWidget {
                   _list(
                     org
                         .collection(key == 'team' ? 'directory' : 'audit')
+                        .where('site', isEqualTo: member['site'])
                         .limit(50),
                     (d) => ListTile(
                       title: Text(key == 'team' ? d['name'] : d['action']),

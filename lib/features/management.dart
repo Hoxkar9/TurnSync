@@ -111,6 +111,22 @@ class _Administration extends StatelessWidget {
       ),
       _newAccount(context, org, false),
       _privatePreview(context),
+      ExpansionTile(
+        title: Text(
+          context.tr('Registro administrativo', 'Administrative log'),
+        ),
+        children: [
+          _list(
+            org.collection('audit').orderBy('at', descending: true).limit(50),
+            (entry) => ListTile(
+              title: Text(entry['action']),
+              subtitle: Text(
+                "${(entry['at'] as Timestamp).toDate().toLocal()}\n${entry['actor']} → ${entry['target']}",
+              ),
+            ),
+          ),
+        ],
+      ),
       TextButton.icon(
         icon: const Icon(Icons.add),
         label: Text(context.tr('Crear rango', 'Create role')),

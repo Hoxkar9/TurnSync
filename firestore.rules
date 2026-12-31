@@ -36,6 +36,10 @@ service cloud.firestore {
       return active(c) && (m.admin || (!(permission in m.deny) &&
         (permission in m.allow || (m.role != '' && inherited(c,m,permission)))));
     }
+    function sameSite(c) {
+      let m = get(memberPath(c,request.auth.uid)).data;
+      return m.admin || resource.data.site == m.site;
+    }
     match /pending/{uid} {
       allow get: if verified() && uid==request.auth.uid;
     }
@@ -54,10 +58,10 @@ service cloud.firestore {
         allow list: if admin(c) || (owner() && resource.data.admin);
       }
       match /directory/{uid} {
-        allow read: if verified() && allowed(c,'team');
+        allow read: if verified() && allowed(c,'team') && sameSite(c);
       }
       match /audit/{event} {
-        allow read: if verified() && allowed(c,'audit');
+        allow read: if verified() && allowed(c,'audit') && sameSite(c);
       }
       match /rosters/{uid} {
         allow get: if verified() && uid==request.auth.uid && allowed(c,'roster');

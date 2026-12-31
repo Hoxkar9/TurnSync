@@ -113,7 +113,7 @@ await db.doc(c + "/members/worker").set({
   allow: [],
   deny: [],
 });
-await db.doc(c + "/audit/one").set({ action: "test" });
+await db.doc(c + "/audit/one").set({ action: "test", site: "Central" });
 test("anonymous, unverified, unassigned and foreign administrators", async () => {
   for (const client of [
     env.unauthenticatedContext().firestore(),
@@ -195,6 +195,14 @@ test("role limited to company, individual denial takes priority and suspension c
   await assert.rejects(manage("worker", assign));
   await manage("admin", rank);
   await manage("admin", assign);
+  await db.doc(c + "/audit/another").set({ site: "Other", action: "test" });
+  await assertFails(getDoc(doc(worker, c + "/audit/another")));
+  await assertFails(getDocs(collection(worker, c + "/audit")));
+  await assertSucceeds(
+    getDocs(
+      query(collection(worker, c + "/audit"), where("site", "==", "Central")),
+    ),
+  );
   await assertSucceeds(read());
   await manage("admin", { ...rank, site: "Other" });
   await assertFails(read());
