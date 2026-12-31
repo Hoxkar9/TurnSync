@@ -137,7 +137,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "25"
       - run: npm ci --prefix functions && npm ci --prefix security
       - name: Firebase emulators
         env:
@@ -146,7 +146,7 @@ jobs:
           METADATA_SERVER_DETECTION: none
         run: |
           set -o pipefail
-          timeout -k 10s 300s npx --yes firebase-tools@15.40.0 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test" 2>&1 | tee security.log || {
+          timeout -k 10s 300s npx --yes firebase-tools@16.0.1 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test" 2>&1 | tee security.log || {
             grep -viE "token|key=|oobCode|password=|^$" security.log | tail -9 | cut -c1-220 | while read -r line; do echo "::warning::$line"; done || true
             grep -Ei 'not ok|^  error:|actual:|expected:|access.test.mjs:[0-9]|^Error:|^  code:|fetch failed' security.log | grep -viE "key=|oobCode|password=" | head -10 | cut -c1-240 | while read -r line; do echo "::error::$line"; done
             exit 1

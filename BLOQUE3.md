@@ -26,12 +26,12 @@ El administrador entrega en privado la contraseña provisional de activación qu
 
 ## Pruebas aisladas
 
-Con Node 22, Java 21 y Flutter 3.32.8 desde la raíz:
+Con Node 22, Java 25 y Flutter 3.32.8 desde la raíz:
 
 ```sh
 npm ci --prefix functions
 npm ci --prefix security
-npx --yes firebase-tools@15.40.0 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test"
+npx --yes firebase-tools@16.0.1 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test"
 flutter pub get
 flutter analyze
 flutter test
