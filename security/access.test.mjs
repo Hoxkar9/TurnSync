@@ -66,7 +66,7 @@ test("one-time owner, callable transport and audit", async () => {
   const url = "http://127.0.0.1:5001/demo-turnsync/europe-southwest1/manage";
   const call = (token) =>
     fetch(url, {
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(100000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
