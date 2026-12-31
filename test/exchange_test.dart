@@ -108,8 +108,13 @@ void main() {
       await s.act('manager', 'policy', {'crossSite': true, 'notice': 600});
       await expectLater(s.reply('manager', 'approve'), throwsStateError);
       await s.act('manager', 'policy', {'notice': 0});
+      final pending = s.first;
       s.members['a']['active'] = false;
-      await expectLater(s.reply('manager', 'approve'), throwsStateError);
+      expect(() => s.asUser('a'), throwsStateError);
+      await expectLater(
+        s.reply('manager', 'approve', pending),
+        throwsStateError,
+      );
       expect(s.code('b'), 'T');
     },
   );
@@ -144,5 +149,75 @@ void main() {
     expect(s.code('a', day: '2028-05-03'), 'L');
     expect(s.code('a', day: '2028-05-05'), 'T');
     await expectLater(s.offer(), throwsStateError);
+  });
+
+  test(
+    'delegate can review only their own site and not their own exchange',
+    () async {
+      await s.publish();
+      s.members['e']['rights'].add('validate');
+      s.members['a']['rights'].add('validate');
+      await s.offer(to: ['c']);
+      await s.reply('c', 'accept');
+      await expectLater(s.reply('a', 'approve'), throwsStateError);
+      await s.reply('e', 'approve');
+      await s.offer(day: '2028-05-08');
+      final id = s.asUser('a').records.first['id'];
+      await s.reply('b', 'accept', id);
+      await expectLater(s.reply('e', 'approve', id), throwsStateError);
+      await s.reply('manager', 'reject', id);
+      expect(s.code('a', day: '2028-05-08'), 'M');
+    },
+  );
+  test('night overlap and protected dates', () async {
+    await s.act('manager', 'edit', {
+      'day': '2028-05-07',
+      'id': 'a',
+      'code': 'N',
+    });
+    await s.act('manager', 'edit', {
+      'day': '2028-05-08',
+      'id': 'b',
+      'code': 'E',
+    });
+    for (final code in protectedCodes) {
+      await s.act('manager', 'edit', {
+        'day': '2028-05-${20 + protectedCodes.indexOf(code)}',
+        'id': 'a',
+        'code': code,
+      });
+    }
+    await s.publish();
+    await expectLater(
+      s.offer(day: '2028-05-08', code: 'E'),
+      throwsA(isA<StateError>().having((e) => e.message, 'reason', 'overlap')),
+    );
+    for (final code in protectedCodes) {
+      await expectLater(
+        s.offer(day: '2028-05-${20 + protectedCodes.indexOf(code)}'),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'reason', 'protected'),
+        ),
+      );
+    }
+  });
+  test('period limits and contracted hours rechecked before commit', () async {
+    await s.publish();
+    await s.act('manager', 'policy', {'automatic': true});
+    await s.offer();
+    await s.reply('b', 'accept');
+    for (final period in ['weekly', 'monthly', 'annual']) {
+      await s.act('manager', 'policy', {period: 1});
+      await expectLater(
+        s.offer(day: '2028-05-03', take: '2028-05-05'),
+        throwsA(isA<StateError>().having((e) => e.message, 'reason', 'limit')),
+      );
+      await s.act('manager', 'policy', {period: 0});
+    }
+    await s.act('manager', 'policy', {'weekHours': 8});
+    await expectLater(
+      s.offer(day: '2028-05-03', take: '2028-05-05'),
+      throwsA(isA<StateError>().having((e) => e.message, 'reason', 'hours')),
+    );
   });
 }

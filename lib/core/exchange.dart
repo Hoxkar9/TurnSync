@@ -12,6 +12,7 @@ const shifts = {
   'M': (6, 14),
   'T': (14, 22),
   'N': (22, 30),
+  'E': (5, 13),
   'M8': (8, 16),
   'M10': (10, 18),
   'H': (8, 14),
@@ -126,6 +127,13 @@ class Exchange {
           ),
       'policy',
     );
+    if (!next['board']) {
+      for (final r in _requests.values) {
+        if (r['board'] == true && r['state'] == 'pending') {
+          _mark(r, 'cancelled');
+        }
+      }
+    }
     _state['policy'] = next;
     _record('policy', {'policy': next});
   }
@@ -242,7 +250,11 @@ class Exchange {
     r['state'] = state;
     final event = {
       'state': state,
-      'at': now.toIso8601String(),
+      'at':
+          (state == 'expired'
+                  ? DateTime.fromMillisecondsSinceEpoch(r['expires'])
+                  : now)
+              .toIso8601String(),
       'by': state == 'expired' ? 'system' : actor,
       'reason': reason,
     };
@@ -476,6 +488,7 @@ class Exchange {
     final p = policy;
     final intervals = <(DateTime, DateTime, String)>[];
     final totals = <String, int>{};
+    final affected = changes.keys.toSet();
     for (final day in work.keys.toList()..sort()) {
       final hours = shifts[work[day]['code']];
       if (hours == null) continue;
@@ -496,12 +509,23 @@ class Exchange {
         !changes.containsKey(day) || minutes <= p['dailyHours'] * 60,
         'hours',
       );
-      for (final k in ['weekly', 'annual']) {
-        final key = _period(day, k);
-        totals[key] = (totals[key] ?? 0) + minutes;
+      // A Sunday night can consume hours of the following week/year.
+      var cursor = start;
+      while (cursor.isBefore(end)) {
+        final next = DateTime(cursor.year, cursor.month, cursor.day + 1);
+        final stop = next.isBefore(end) ? next : end;
+        final date = dayKey(cursor);
+        if (changes.containsKey(day)) {
+          affected.add(date);
+        }
+        for (final k in ['weekly', 'annual']) {
+          final key = _period(date, k);
+          totals[key] = (totals[key] ?? 0) + stop.difference(cursor).inMinutes;
+        }
+        cursor = stop;
       }
     }
-    for (final day in changes.keys) {
+    for (final day in affected) {
       final week = _period(day, 'weekly');
       _check(
         (totals[week] ?? 0) <= p['weekHours'] * 60 &&
