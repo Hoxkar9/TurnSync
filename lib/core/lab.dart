@@ -108,8 +108,9 @@ class Lab {
         if (item['org'] != m['org']) continue;
         if (!admin) {
           if (table != 'orgs' && item['site'] != m['site']) continue;
-          if (table == 'users' && (!can('team') || item['active'] != true))
+          if (table == 'users' && (!can('team') || item['active'] != true)) {
             continue;
+          }
           if (table == 'events' && !can('audit')) continue;
           if (table == 'roles' && item['id'] != m['role']) continue;
         }
@@ -159,8 +160,8 @@ class Lab {
       _require(empty);
       final credentials = await _password(pass);
       _data = {
-        'users': {
-          id: {
+        'users': <String, dynamic>{
+          id: <String, dynamic>{
             'id': id,
             'name': id,
             'owner': true,
@@ -168,10 +169,10 @@ class Lab {
             ...credentials,
           },
         },
-        'orgs': {},
-        'sites': {},
-        'roles': {},
-        'events': {},
+        'orgs': <String, dynamic>{},
+        'sites': <String, dynamic>{},
+        'roles': <String, dynamic>{},
+        'events': <String, dynamic>{},
       };
       _log('start', _row('users', id), actor: id);
     });

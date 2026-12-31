@@ -1,3 +1,5 @@
+import '../core/lab.dart';
+import 'lab_page.dart';
 import 'account.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -84,7 +86,21 @@ class Access extends StatelessWidget {
                             style: theme.textTheme.headlineSmall,
                           ),
                           const SizedBox(height: 24),
-                          if (Firebase.apps.isNotEmpty) ...[
+                          if (offlineLab) ...[
+                            FilledButton.icon(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const LabPage(),
+                                ),
+                              ),
+                              icon: const Icon(Icons.science_outlined),
+                              label: Text(
+                                context.tr('Laboratorio local', 'Local lab'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ] else if (Firebase.apps.isNotEmpty) ...[
                             FilledButton.icon(
                               onPressed: () => Navigator.push(
                                 context,
@@ -106,7 +122,7 @@ class Access extends StatelessWidget {
                             ),
                             icon: const Icon(Icons.arrow_forward),
                             label: Text(
-                              Firebase.apps.isEmpty
+                              !offlineLab && Firebase.apps.isEmpty
                                   ? context.login
                                   : context.tr(
                                       'Abrir demo local',
