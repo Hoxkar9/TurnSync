@@ -23,7 +23,7 @@ class _LabPageState extends State<LabPage> {
   String get alias => t('Alias ficticio', 'Test alias');
   String get temporary => t('Contraseña provisional', 'Temporary password');
   String get login => t('Entrar con perfil', 'Sign in as profile');
-  String get activate => t('Activar invitación', 'Activate invitation');
+  String get activationLabel => t('Activar invitación', 'Activate invitation');
   String get start =>
       t('Crear administrador inicial', 'Create first administrator');
   String label(String key) => switch (key) {
@@ -38,7 +38,7 @@ class _LabPageState extends State<LabPage> {
     'cancel' => t('Invitación anulada', 'Invitation canceled'),
     'assign' => t('Cambio de rango', 'Role changed'),
     'start' => start,
-    'activate' => activate,
+    'activate' => activationLabel,
     'enable' => t('Activación', 'Enabled'),
     'disable' => t('Desactivación', 'Disabled'),
     _ => key,
@@ -547,9 +547,9 @@ class _LabPageState extends State<LabPage> {
             hint: hint,
           );
         }),
-        button(activate, Icons.mark_email_read_outlined, () async {
+        button(activationLabel, Icons.mark_email_read_outlined, () async {
           if (await form(
-                activate,
+                activationLabel,
                 [alias, temporary, password],
                 (v) => lab.activate(v[0], v[1], v[2]),
                 hint: hint,

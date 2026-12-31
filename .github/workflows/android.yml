@@ -35,7 +35,7 @@ jobs:
       - name: Flutter test
         run: |
           set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee tests.log || { head -55 tests.log | while read -r line; do echo "::error::$line"; done; exit 1; }
+          flutter test --reporter expanded 2>&1 | tee tests.log || { grep -E -A8 "Error:|Expected:|Exception|\[E\]|type .+ is not|failed|thrown|test/lab_test" tests.log | tail -35 | while read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Version and Android tools
         run: |
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
@@ -94,6 +94,8 @@ jobs:
           path: app-debug.apk
           if-no-files-found: error
   documents:
+    env:
+      TURNSYNC_LAB: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -108,7 +110,7 @@ jobs:
           cache: true
       - run: |
           flutter pub get
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=TURNSYNC_LAB="$TURNSYNC_LAB"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

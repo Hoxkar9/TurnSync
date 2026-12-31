@@ -61,3 +61,5 @@ El APK queda en `build/app/outputs/flutter-apk/app-debug.apk`. Para desarrollo c
 - `lib/features` contiene acceso y menú. Las pruebas cubren navegación, idiomas y aislamiento de permisos.
 
 El identificador móvil provisional es `app.turnsync.mobile`. Revísalo antes de registrar servicios o distribuir la aplicación.
+
+[Laboratorio interactivo aislado para Android](docs/laboratorio.md)
