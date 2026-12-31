@@ -249,6 +249,12 @@ class _LabPageState extends State<LabPage> {
         );
       },
       initial: row?['name'] ?? '',
+      hint: table == 'roles'
+          ? t(
+              'Para intercambiar activa Mi cuadrante y Solicitar cambios. La validación delegada se limita al centro.',
+              'Enable My schedule and Request swaps to exchange. Delegated review is site-specific.',
+            )
+          : null,
       rights: table == 'roles' ? rights : null,
     );
   }
