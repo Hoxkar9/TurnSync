@@ -25,7 +25,7 @@ const projectId = "demo-turnsync";
 const app = require("firebase-admin/app").initializeApp({ projectId });
 const db = require("firebase-admin/firestore").getFirestore();
 const auth = require("firebase-admin/auth").getAuth();
-const { provision, activate, renew } = require("./accounts");
+const { provision, activate, renew, manage } = require("./accounts");
 const env = await initializeTestEnvironment({ projectId });
 after(async () => {
   await env.cleanup();
@@ -51,7 +51,51 @@ const profile = {
   number: "1",
   email: "demo@example.org",
 };
-await db.doc("owners/dev").set({ active: true });
+const { bootstrap } = require("./bootstrap");
+const owner = await auth.createUser({
+  uid: "dev",
+  email: "dev@example.org",
+  password: "Example-Only-2027",
+});
+await assert.rejects(bootstrap("dev", owner.email));
+await auth.updateUser("dev", { emailVerified: true });
+await assert.rejects(bootstrap("dev", "other@example.org"));
+await bootstrap("dev", owner.email);
+test("one-time owner, callable transport and audit", async () => {
+  await assert.rejects(bootstrap("dev", owner.email));
+  const url = "http://127.0.0.1:5001/demo-turnsync/europe-southwest1/manage";
+  const call = (token) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: JSON.stringify({ data: { action: "create", name: "Demo HTTP" } }),
+    });
+  assert.equal((await call()).status, 401);
+  const login = await fetch(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: owner.email,
+        password: "Example-Only-2027",
+        returnSecureToken: true,
+      }),
+    },
+  );
+  const response = await call((await login.json()).idToken);
+  assert.equal(response.status, 200);
+  const { result } = await response.json();
+  assert.equal(
+    (
+      await db.collection("companies/" + result.company + "/audit").get()
+    ).docs[0].get("actor"),
+    "dev",
+  );
+});
 for (const org of [c, b]) {
   await db.doc(org).set({ active: true, name: org });
   const uid = org === c ? "admin" : "foreign";
@@ -59,18 +103,16 @@ for (const org of [c, b]) {
     .doc(org + "/members/" + uid)
     .set({ uid, admin: true, active: true, activation: false });
 }
-await db
-  .doc(c + "/members/worker")
-  .set({
-    ...profile,
-    uid: "worker",
-    active: true,
-    admin: false,
-    activation: false,
-    role: "",
-    allow: [],
-    deny: [],
-  });
+await db.doc(c + "/members/worker").set({
+  ...profile,
+  uid: "worker",
+  active: true,
+  admin: false,
+  activation: false,
+  role: "",
+  allow: [],
+  deny: [],
+});
 await db.doc(c + "/audit/one").set({ action: "test" });
 test("anonymous, unverified, unassigned and foreign administrators", async () => {
   for (const client of [
@@ -94,7 +136,8 @@ test("owner manages companies and only sees administrators", async () => {
     ),
   );
   await assertFails(getDoc(doc(client, c + "/members/worker")));
-  await assertSucceeds(updateDoc(doc(client, b), { active: false }));
+  await assertFails(updateDoc(doc(client, b), { active: false }));
+  await manage("dev", { action: "company", company: other, active: false });
   await assertFails(getDoc(doc(user("foreign"), b)));
 });
 test("no client can promote itself or forge membership", async () => {
@@ -130,22 +173,67 @@ test("role limited to company, individual denial takes priority and suspension c
       permissions: ["admin"],
     }),
   );
-  await assertSucceeds(
-    setDoc(doc(client, c + "/roles/" + role), {
-      name: "R",
-      permissions: ["audit"],
-    }),
-  );
-  await assertSucceeds(updateDoc(ref, { role }));
+  const rank = {
+    action: "role",
+    company,
+    id: role,
+    name: "R",
+    permissions: ["audit"],
+    site: "Central",
+  };
+  const assign = {
+    action: "assign",
+    company,
+    uid: "worker",
+    role,
+    allow: [],
+    deny: [],
+  };
+  await assertFails(updateDoc(ref, { role }));
+  await assert.rejects(manage("foreign", rank));
+  await assert.rejects(manage("admin", { ...rank, permissions: ["admin"] }));
+  await assert.rejects(manage("worker", assign));
+  await manage("admin", rank);
+  await manage("admin", assign);
   await assertSucceeds(read());
-  await assertSucceeds(updateDoc(ref, { deny: ["audit"] }));
+  await manage("admin", { ...rank, site: "Other" });
   await assertFails(read());
-  await assertSucceeds(
-    updateDoc(ref, { role: "", deny: [], allow: ["audit"] }),
-  );
+  await assert.rejects(manage("admin", assign));
+  await manage("admin", rank);
+  await manage("admin", { ...assign, deny: ["audit"] });
+  await assertFails(read());
+  await manage("admin", { ...assign, role: "", allow: ["audit"] });
   await assertSucceeds(read());
-  await assertSucceeds(updateDoc(ref, { active: false }));
+  await manage("admin", {
+    action: "status",
+    company,
+    uid: "worker",
+    active: false,
+  });
   await assertFails(read());
+  await assertFails(setDoc(doc(client, c + "/audit/one"), { actor: "fake" }));
+  assert.equal(
+    (
+      await db
+        .collection(c + "/audit")
+        .where("action", "==", "status.disable")
+        .get()
+    ).size,
+    1,
+  );
+});
+test("revoked and expired provisional credentials cannot be consumed", async () => {
+  const data = { ...profile, company, email: "expired@example.org" };
+  const invite = await provision("admin", data);
+  const uid = invite.uid;
+  await auth.updateUser(uid, { emailVerified: true });
+  await db.doc("challenges/" + uid).update({ expires: 0 });
+  await assert.rejects(activate(uid, invite));
+  const replacement = await renew("admin", { company, uid });
+  await assert.rejects(manage("foreign", { company, action: "cancel", uid }));
+  await manage("admin", { company, action: "cancel", uid });
+  await assert.rejects(activate(uid, replacement));
+  await assertFails(getDoc(doc(user(uid), c)));
 });
 test("provisional access, mandatory rotation and stale tokens", async () => {
   const data = { ...profile, company };

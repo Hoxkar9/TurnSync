@@ -109,7 +109,7 @@ async function provision(actor, data) {
       audit(tx, org, actor, admin ? "admin.create" : "worker.create", uid);
     });
   } catch (e) {
-    if (created && !(await link.get()).exists) await auth.deleteUser(uid);
+    if (created && !(await pending.get()).exists) await auth.deleteUser(uid);
     throw e;
   }
   return { uid, temporary: created ? password : null };
@@ -149,7 +149,10 @@ async function activate(actor, data) {
         account.email === state.email &&
         !account.disabled,
     );
-    check(proof && proof.expires > Date.now() && proof.digest === digest);
+    check(
+      proof && proof.expires > Date.now() && proof.digest === digest,
+      "failed-precondition",
+    );
     const org = company(state),
       member = org.collection("members").doc(actor);
     const m = await tx.get(member);
@@ -169,4 +172,98 @@ async function activate(actor, data) {
   });
   return { ok: true };
 }
-module.exports = { activate, provision, renew };
+
+function rights(values) {
+  check(
+    Array.isArray(values) &&
+      values.length <= 4 &&
+      values.every((v) => ["audit", "team", "roster", "import"].includes(v)),
+    "invalid-argument",
+  );
+  return [...new Set(values)];
+}
+
+// Every administrative write and its audit event commit together.
+async function manage(actor, data) {
+  const db = getFirestore();
+  const org =
+    data.action === "create" ? db.collection("companies").doc() : company(data);
+  const { action, active } = data;
+  await db.runTransaction(async (tx) => {
+    let target = org.id;
+    if (action === "create" || action === "company") {
+      check((await tx.get(db.doc("owners/" + actor))).get("active") === true);
+      if (action === "create")
+        tx.create(org, { name: text(data.name), active: true });
+      else {
+        check(typeof active === "boolean", "invalid-argument");
+        tx.update(org, { active });
+      }
+    } else if (action === "role") {
+      await authorize(tx, org, actor, false);
+      check(
+        typeof data.id === "string" && /^[a-zA-Z0-9]{20}$/.test(data.id),
+        "invalid-argument",
+      );
+      target = data.id;
+      tx.set(org.collection("roles").doc(target), {
+        name: text(data.name),
+        permissions: rights(data.permissions),
+        site: data.site === "" ? "" : text(data.site),
+      });
+    } else {
+      target = text(data.uid);
+      check(target !== actor && !target.includes("/"));
+      const ref = org.collection("members").doc(target);
+      const m = (await tx.get(ref)).data();
+      check(m && typeof m.admin === "boolean");
+      const orgName = await authorize(tx, org, actor, m.admin);
+      if (action === "cancel") {
+        const pending = db.doc("pending/" + target);
+        check(
+          m.activation && (await tx.get(pending)).get("company") === org.id,
+        );
+        tx.delete(db.doc("challenges/" + target));
+      } else if (action === "status") {
+        check(!m.activation && typeof active === "boolean");
+        tx.update(ref, { active });
+        const link = db.doc("users/" + target + "/access/" + org.id);
+        const entry = org.collection("directory").doc(target);
+        if (active) {
+          tx.set(link, { name: orgName });
+          tx.set(entry, { name: m.name });
+        } else {
+          tx.delete(link);
+          tx.delete(entry);
+        }
+      } else {
+        check(action === "assign" && !m.admin && !m.activation);
+        const role = data.role;
+        if (role !== "") {
+          check(typeof role === "string" && /^[a-zA-Z0-9]{20}$/.test(role));
+          const rank = (await tx.get(org.collection("roles").doc(role))).data();
+          check(
+            rank && (!rank.site || rank.site === m.site),
+            "failed-precondition",
+          );
+        }
+        tx.update(ref, {
+          role,
+          allow: rights(data.allow),
+          deny: rights(data.deny),
+        });
+      }
+    }
+    audit(
+      tx,
+      org,
+      actor,
+      typeof active === "boolean" && ["company", "status"].includes(action)
+        ? action + (active ? ".enable" : ".disable")
+        : action,
+      target,
+    );
+  });
+  return { company: org.id };
+}
+module.exports = { activate, provision, renew, manage };

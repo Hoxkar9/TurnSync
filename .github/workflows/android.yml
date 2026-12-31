@@ -142,7 +142,7 @@ jobs:
       - name: Firebase emulators
         run: |
           set -o pipefail
-          npx --yes firebase-tools@14.22.0 emulators:exec --project demo-turnsync --only firestore,auth "npm --prefix security test" 2>&1 | tee security.log || {
+          npx --yes firebase-tools@14.22.0 emulators:exec --project demo-turnsync --only firestore,auth,functions "npm --prefix security test" 2>&1 | tee security.log || {
             tail -90 security.log | cut -c1-300 | while read -r line; do echo "::error::$line"; done
             exit 1
           }

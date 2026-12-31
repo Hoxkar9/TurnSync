@@ -23,7 +23,7 @@ class _Developer extends StatelessWidget {
         () => _form(context, {'name': context.tr('Empresa', 'Company')}, (
           data,
         ) async {
-          await _db.collection('companies').add({...data, 'active': true});
+          await _manage({'action': 'create', ...data});
           return null;
         }),
       ),
@@ -48,6 +48,18 @@ class _Developer extends StatelessWidget {
 Widget _toggle(BuildContext context, _Doc d) => d.data()?['activation'] == true
     ? ListTile(
         title: Text(d['name']),
+        trailing: IconButton(
+          icon: const Icon(Icons.block),
+          tooltip: context.tr('Invalidar invitación', 'Invalidate invitation'),
+          onPressed: () => _form(context, {}, (_) async {
+            await _manage({
+              'action': 'cancel',
+              'company': d.reference.parent.parent!.id,
+              'uid': d.id,
+            });
+            return null;
+          }),
+        ),
         subtitle: _Action(
           context.tr('Renovar invitación', 'Renew invitation'),
           () => _form(context, {}, (_) async {
@@ -66,7 +78,13 @@ Widget _toggle(BuildContext context, _Doc d) => d.data()?['activation'] == true
             ? null
             : (v) async {
                 try {
-                  await d.reference.update({'active': v});
+                  final org = d.reference.parent.parent;
+                  await _manage({
+                    'action': org == null ? 'company' : 'status',
+                    'company': org?.id ?? d.id,
+                    'uid': d.id,
+                    'active': v,
+                  });
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -228,6 +246,7 @@ Future<void> _form(
 
 void _editRole(BuildContext context, _Ref org, [_Doc? role]) {
   var name = role?.data()?['name'] as String? ?? '';
+  var site = role?.data()?['site'] as String? ?? '';
   final permissions = Set<String>.from(role?.data()?['permissions'] ?? []);
   _editor(
     context,
@@ -237,6 +256,16 @@ void _editRole(BuildContext context, _Ref org, [_Doc? role]) {
         onChanged: (v) => name = v.trim(),
         decoration: InputDecoration(
           labelText: ctx.tr('Nombre del rango', 'Role name'),
+        ),
+      ),
+      TextFormField(
+        initialValue: site,
+        onChanged: (v) => site = v.trim(),
+        decoration: InputDecoration(
+          labelText: ctx.tr(
+            'Centro (vacío para todos)',
+            'Site (empty for all)',
+          ),
         ),
       ),
       for (final k in _rights.keys)
@@ -252,7 +281,11 @@ void _editRole(BuildContext context, _Ref org, [_Doc? role]) {
           }),
         ),
     ],
-    () => (role?.reference ?? org.collection('roles').doc()).set({
+    () => _manage({
+      'action': 'role',
+      'company': org.id,
+      'site': site,
+      'id': role?.id ?? org.collection('roles').doc().id,
       'name': name,
       'permissions': permissions.toList(),
     }),
@@ -310,7 +343,10 @@ Future<void> _assign(BuildContext context, _Ref org, _Doc member) async {
           }),
         ),
     ],
-    () => member.reference.update({
+    () => _manage({
+      'action': 'assign',
+      'company': org.id,
+      'uid': member.id,
       'role': role,
       'allow': allow.toList(),
       'deny': deny.toList(),
@@ -346,4 +382,8 @@ void _editor(
       ),
     ),
   );
+}
+
+Future<void> _manage(_Data data) async {
+  await _call('manage', data);
 }

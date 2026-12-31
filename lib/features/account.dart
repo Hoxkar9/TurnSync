@@ -119,14 +119,15 @@ class _ActionState extends State<_Action> {
         ? null
         : () async {
             setState(() => busy = true);
-            final message = context.tr(
-              'Operación no disponible. Revisa los datos, permisos y conexión al servidor.',
-              'Unavailable. Check your details, permissions and server connection.',
-            );
+
             try {
               await widget.run();
-            } catch (_) {
+            } catch (error) {
               if (context.mounted) {
+                final message = accountError(
+                  context,
+                  error is FirebaseException ? error.code : 'unknown',
+                );
                 ScaffoldMessenger.of(
                   context,
                 ).showSnackBar(SnackBar(content: Text(message)));
@@ -393,7 +394,10 @@ bool effectiveRight(
     member['activation'] == false &&
     !member['deny'].contains(key) &&
     (member['allow'].contains(key) ||
-        role?['permissions']?.contains(key) == true);
+        ((role?['site'] == null ||
+                role?['site'] == '' ||
+                role?['site'] == member['site']) &&
+            role?['permissions']?.contains(key) == true));
 
 Widget _privatePreview(BuildContext context) => TextButton.icon(
   onPressed: () => openPrivate(context),
@@ -405,3 +409,49 @@ Widget _privatePreview(BuildContext context) => TextButton.icon(
     ),
   ),
 );
+
+String accountError(BuildContext context, String code) => switch (code) {
+  'invalid-email' || 'missing-email' => context.tr(
+    'Escribe un correo válido.',
+    'Enter a valid email address.',
+  ),
+  'invalid-credential' ||
+  'wrong-password' ||
+  'user-not-found' ||
+  'user-disabled' ||
+  'invalid-login-credentials' ||
+  'missing-password' => context.tr(
+    'Revisa el correo y la contraseña o usa la recuperación.',
+    'Check your email and password or reset your password.',
+  ),
+  'too-many-requests' || 'resource-exhausted' => context.tr(
+    'Demasiados intentos. Espera unos minutos.',
+    'Too many attempts. Try again in a few minutes.',
+  ),
+  'network-request-failed' ||
+  'unavailable' ||
+  'deadline-exceeded' => context.tr(
+    'Sin conexión al servicio. Comprueba tu red e inténtalo de nuevo.',
+    'Service unreachable. Check your connection and try again.',
+  ),
+  'failed-precondition' => context.tr(
+    'Comprueba el centro o la invitación. Si ha caducado, pide una nueva.',
+    'Check the site or invitation. Request a new one if expired.',
+  ),
+  'unauthenticated' => context.tr(
+    'Verifica el correo y vuelve a entrar.',
+    'Verify your email and sign in again.',
+  ),
+  'permission-denied' => context.tr(
+    'Tu cuenta no tiene permiso para esta operación.',
+    'Your account lacks permission for this action.',
+  ),
+  'not-found' => context.tr(
+    'El servidor de cuentas aún no está disponible.',
+    'Account server is not available yet.',
+  ),
+  _ => context.tr(
+    'No se pudo completar la operación. Revisa los datos.',
+    'Could not complete the request. Check your details.',
+  ),
+};

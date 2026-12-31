@@ -44,3 +44,4 @@ function endpoint(handler) {
 exports.provision = endpoint(provision);
 exports.activate = endpoint(activate);
 exports.renew = endpoint(renew);
+exports.manage = endpoint(require("./accounts").manage);
