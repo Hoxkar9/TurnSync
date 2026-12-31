@@ -7,6 +7,9 @@ plugins {
 }
 
 android {
+    if (System.getenv("TURNSYNC_LAB") == "true") {
+        sourceSets.getByName("debug").manifest.srcFile("src/lab/AndroidManifest.xml")
+    }
     namespace = "app.turnsync.mobile"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

@@ -5,6 +5,7 @@ version: 0.1.0+1
 environment:
   sdk: ^3.8.0
 dependencies:
+  cryptography: 2.7.0
   firebase_core: 3.15.2
   firebase_auth: 5.7.0
   cloud_firestore: 5.6.12
